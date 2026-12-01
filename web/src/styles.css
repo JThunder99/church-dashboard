@@ -1,0 +1,33 @@
+:root {
+  --bg: #0f1115; --card: #181b22; --text: #e8eaf0; --muted: #8a90a0; --border: #2a2f3a;
+  --ok: #2fb67c; --warn: #e0a030; --error: #e0504a; --offline: #5a6070; --accent: #4f8cff;
+  font-family: system-ui, -apple-system, sans-serif; color: var(--text); background: var(--bg);
+}
+body { margin: 0; background: var(--bg); }
+main { padding: 16px; }
+.loading { display: grid; place-items: center; height: 100vh; color: var(--muted); }
+.topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.topbar h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card header { display: flex; justify-content: space-between; align-items: center; }
+.card h2 { font-size: 1rem; margin: 0; }
+.card h3 { margin: 12px 0 4px; }
+.pill { font-size: .75rem; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; background: var(--offline); }
+.pill.ok { background: var(--ok); } .pill.warn { background: var(--warn); color: #111; }
+.pill.error { background: var(--error); }
+.muted { color: var(--muted); }
+.error { color: var(--error); font-size: .85rem; }
+.slide { border-radius: 8px; padding: 12px; margin: 8px 0; }
+.slide.current { background: #000; font-size: 1.25rem; text-align: center; min-height: 3em; display: grid; place-items: center; }
+.slide.next { background: var(--bg); color: var(--muted); font-size: .9rem; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+td { padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td.w { width: 40%; }
+.muted-row { opacity: .5; }
+.low { color: var(--error); font-weight: 600; }
+.meter { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.meter > div { height: 100%; background: linear-gradient(90deg, var(--ok) 70%, var(--warn) 90%, var(--error)); transition: width .3s; }
+.team { list-style: none; padding: 0; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--offline); }
+.dot.sC { background: var(--ok); } .dot.sU { background: var(--warn); } .dot.sD { background: var(--error); }

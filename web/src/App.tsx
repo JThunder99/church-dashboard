@@ -1,0 +1,85 @@
+import type { ReactNode } from 'react';
+import type { Health } from '../../server/src/types';
+import { useDashboard } from './useDashboard';
+
+function Card({ title, health, error, children }: { title: string; health: Health; error?: string; children: ReactNode }) {
+  return (
+    <section className="card">
+      <header>
+        <h2>{title}</h2>
+        <span className={`pill ${health}`}>{health}</span>
+      </header>
+      {error && <p className="error">{error}</p>}
+      {children}
+    </section>
+  );
+}
+
+const Meter = ({ value }: { value: number }) => (
+  <div className="meter"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>
+);
+
+export function App() {
+  const { state, connected } = useDashboard();
+  if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}</main>;
+  const { planningCenter: pco, propresenter: pp, mixer, mics } = state;
+
+  return (
+    <main>
+      <div className="topbar">
+        <h1>Church Dashboard</h1>
+        <span className={`pill ${connected ? 'ok' : 'error'}`}>{connected ? 'live' : 'reconnecting'}</span>
+        {state.mock && <span className="pill warn">mock data</span>}
+      </div>
+      <div className="grid">
+        <Card title="Service Plan" health={pco.health} error={pco.error}>
+          <h3>{pco.planTitle}</h3>
+          {pco.serviceDate && <p className="muted">{new Date(pco.serviceDate).toLocaleString()}</p>}
+          <ol>{pco.items.map((i, n) => <li key={n}>{i.title}</li>)}</ol>
+          <h4>Team</h4>
+          <ul className="team">
+            {pco.team.map((t) => (
+              <li key={t.name}><span className={`dot s${t.status}`} />{t.name} <span className="muted">— {t.position}</span></li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card title="ProPresenter" health={pp.health} error={pp.error}>
+          <p className="muted">{pp.presentation ?? 'No active presentation'}
+            {pp.slideIndex !== null && pp.slideCount ? ` · slide ${pp.slideIndex + 1}/${pp.slideCount}` : ''}</p>
+          <div className="slide current">{pp.currentText || '—'}</div>
+          <div className="slide next">Next: {pp.nextText || '—'}</div>
+          {pp.timers.map((t) => <p key={t.name}><strong>{t.name}:</strong> {t.time}</p>)}
+        </Card>
+
+        <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error}>
+          <table>
+            <tbody>
+              {mixer.channels.map((c) => (
+                <tr key={c.channel} className={c.muted ? 'muted-row' : ''}>
+                  <td>{c.channel}</td><td>{c.name}</td><td className="w"><Meter value={c.level} /></td>
+                  <td>{c.muted ? 'MUTE' : `${Math.round(c.fader * 100)}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+
+        <Card title="Wireless Mics" health={mics.health} error={mics.error}>
+          <table>
+            <tbody>
+              {mics.mics.map((m) => (
+                <tr key={`${m.receiver}-${m.channel}`}>
+                  <td>{m.name}</td>
+                  <td className={m.battery !== null && m.battery <= 1 ? 'low' : ''}>🔋 {m.battery ?? '?'}/5</td>
+                  <td>RF {m.rf}/5</td>
+                  <td className="w"><Meter value={m.audio} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      </div>
+    </main>
+  );
+}
