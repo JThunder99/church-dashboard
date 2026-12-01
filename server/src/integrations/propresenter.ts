@@ -7,8 +7,8 @@ const empty: Omit<ProPresenterState, 'health'> = {
 
 /** Reads ProPresenter 7's local network API (Settings > Network > Enable Network). */
 export async function fetchProPresenter(): Promise<ProPresenterState> {
-  const { host, port } = config.propresenter;
-  if (!host) return { health: 'offline', ...empty, error: 'PROPRESENTER_HOST not set' };
+  const { host, port = 50001 } = config.propresenter;
+  if (!host) return { health: 'offline', ...empty, error: 'propresenter.host not set in church.config.json' };
   const base = `http://${host}:${port}/v1`;
   const get = async (p: string) => {
     const r = await fetch(base + p, { signal: AbortSignal.timeout(2000) });

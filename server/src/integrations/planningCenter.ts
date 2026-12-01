@@ -4,7 +4,7 @@ import type { PlanningCenterState } from '../types.js';
 const API = 'https://api.planningcenteronline.com/services/v2';
 
 async function pco(path: string): Promise<any> {
-  const auth = Buffer.from(`${config.pco.appId}:${config.pco.secret}`).toString('base64');
+  const auth = Buffer.from(`${config.pcoAuth.appId}:${config.pcoAuth.secret}`).toString('base64');
   const res = await fetch(`${API}${path}`, { headers: { Authorization: `Basic ${auth}` } });
   if (!res.ok) throw new Error(`Planning Center ${res.status} ${res.statusText}`);
   return res.json();
@@ -12,11 +12,11 @@ async function pco(path: string): Promise<any> {
 
 /** Fetches the next upcoming plan (items + team) from Planning Center Services. */
 export async function fetchPlanningCenter(): Promise<PlanningCenterState> {
-  if (!config.pco.appId || !config.pco.secret) {
+  if (!config.pcoAuth.appId || !config.pcoAuth.secret) {
     return { health: 'offline', planTitle: '', serviceDate: null, items: [], team: [], error: 'PCO_APP_ID / PCO_SECRET not set' };
   }
   try {
-    let typeId = config.pco.serviceTypeId;
+    let typeId = config.planningCenter.serviceTypeId;
     if (!typeId) {
       const types = await pco('/service_types?per_page=1');
       typeId = types.data?.[0]?.id;

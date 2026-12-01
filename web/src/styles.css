@@ -8,6 +8,7 @@ main { padding: 16px; }
 .loading { display: grid; place-items: center; height: 100vh; color: var(--muted); }
 .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .topbar h1 { font-size: 1.25rem; margin: 0 auto 0 0; }
+.topbar .logo { height: 32px; width: auto; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
 .card header { display: flex; justify-content: space-between; align-items: center; }
@@ -31,3 +32,4 @@ td.w { width: 40%; }
 .team { list-style: none; padding: 0; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--offline); }
 .dot.sC { background: var(--ok); } .dot.sU { background: var(--warn); } .dot.sD { background: var(--error); }
+.card { border-top: 3px solid var(--accent); }

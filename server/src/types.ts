@@ -31,7 +31,7 @@ export interface MixerChannel {
   name: string;
   fader: number; // 0..1
   muted: boolean;
-  level: number; // 0..1 meter
+  level: number | null; // 0..1 meter, null = console doesn't expose metering
 }
 
 export interface MixerState {
@@ -42,13 +42,14 @@ export interface MixerState {
 }
 
 export interface MicState {
-  receiver: string;
-  channel: number;
+  monitored: boolean; // false = not networked, listed for reference only
+  receiver: string | null;
+  channel: number | null;
   name: string;
   battery: number | null; // 0..5 bars, null = unknown
-  rf: number; // 0..5
-  audio: number; // 0..1
-  muted: boolean;
+  rf: number | null; // 0..5
+  audio: number | null; // 0..1
+  muted: boolean | null;
 }
 
 export interface MicsState {
@@ -64,4 +65,11 @@ export interface DashboardState {
   propresenter: ProPresenterState;
   mixer: MixerState;
   mics: MicsState;
+}
+
+export interface Branding {
+  name: string;
+  shortName: string;
+  accentColor: string;
+  hasLogo: boolean;
 }

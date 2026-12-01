@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
+import { useBranding } from './useBranding';
 
 function Card({ title, health, error, children }: { title: string; health: Health; error?: string; children: ReactNode }) {
   return (
@@ -21,13 +22,15 @@ const Meter = ({ value }: { value: number }) => (
 
 export function App() {
   const { state, connected } = useDashboard();
+  const branding = useBranding();
   if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}</main>;
   const { planningCenter: pco, propresenter: pp, mixer, mics } = state;
 
   return (
     <main>
       <div className="topbar">
-        <h1>Church Dashboard</h1>
+        {branding.hasLogo && <img className="logo" src="/api/branding/logo" alt="" />}
+        <h1>{branding.name} <span className="muted">· {branding.shortName}</span></h1>
         <span className={`pill ${connected ? 'ok' : 'error'}`}>{connected ? 'live' : 'reconnecting'}</span>
         {state.mock && <span className="pill warn">mock data</span>}
       </div>
@@ -57,7 +60,7 @@ export function App() {
             <tbody>
               {mixer.channels.map((c) => (
                 <tr key={c.channel} className={c.muted ? 'muted-row' : ''}>
-                  <td>{c.channel}</td><td>{c.name}</td><td className="w"><Meter value={c.level} /></td>
+                  <td>{c.channel}</td><td>{c.name}</td><td className="w"><Meter value={c.level ?? c.fader} /></td>
                   <td>{c.muted ? 'MUTE' : `${Math.round(c.fader * 100)}%`}</td>
                 </tr>
               ))}
@@ -68,12 +71,16 @@ export function App() {
         <Card title="Wireless Mics" health={mics.health} error={mics.error}>
           <table>
             <tbody>
-              {mics.mics.map((m) => (
-                <tr key={`${m.receiver}-${m.channel}`}>
+              {mics.mics.map((m) => m.monitored ? (
+                <tr key={m.name}>
                   <td>{m.name}</td>
                   <td className={m.battery !== null && m.battery <= 1 ? 'low' : ''}>🔋 {m.battery ?? '?'}/5</td>
-                  <td>RF {m.rf}/5</td>
-                  <td className="w"><Meter value={m.audio} /></td>
+                  <td>RF {m.rf ?? '?'}/5</td>
+                  <td className="w"><Meter value={m.audio ?? 0} /></td>
+                </tr>
+              ) : (
+                <tr key={m.name} className="muted-row">
+                  <td>{m.name}</td><td colSpan={3} className="muted">not monitored</td>
                 </tr>
               ))}
             </tbody>

@@ -3,3 +3,6 @@ dist/
 .env
 .DS_Store
 *.log
+# Per-church settings and branding — never commit
+church.config.json
+branding/

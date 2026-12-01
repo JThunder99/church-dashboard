@@ -1,11 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
-import type { DashboardState } from './types.js';
+import type { Branding, DashboardState } from './types.js';
 import { fetchPlanningCenter } from './integrations/planningCenter.js';
 import { fetchProPresenter } from './integrations/propresenter.js';
 import { fetchMixer } from './integrations/mixer.js';
@@ -41,6 +41,24 @@ async function loop() {
     app.log.error(err);
   }
   setTimeout(loop, config.mock ? 1000 : 2000);
+}
+
+const logoPath = config.church.logo ? path.resolve(config.configDir, config.church.logo) : null;
+const branding: Branding = {
+  name: config.church.name,
+  shortName: config.church.shortName ?? 'Production',
+  accentColor: config.church.accentColor ?? '#4f8cff',
+  hasLogo: !!logoPath && existsSync(logoPath),
+};
+app.get('/api/branding', async () => branding);
+app.get('/api/branding/logo', async (_req, reply) => {
+  if (!logoPath || !branding.hasLogo) return reply.code(404).send();
+  return reply.type(mimeFor(logoPath)).send(createReadStream(logoPath));
+});
+
+function mimeFor(p: string) {
+  const ext = path.extname(p).toLowerCase();
+  return { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp' }[ext] ?? 'application/octet-stream';
 }
 
 app.get('/api/health', async () => ({ ok: true, mock: config.mock }));
