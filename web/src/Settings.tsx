@@ -147,9 +147,9 @@ function Editor({ onSaved, onSignedOut }: { onSaved: () => void; onSignedOut: ()
           <label className="narrow">Accent<input type="color" value={cfg.church.accentColor} onChange={(e) => set('church', { accentColor: e.target.value })} /></label>
         </div>
         <div className="row logo-row">
-          {cfg.church.logo ? <img src={`/api/branding/logo?v=${encodeURIComponent(cfg.church.logo)}`} alt="Logo" /> : <span className="muted">No logo</span>}
+          {view.logoUrl ? <img src={view.logoUrl} alt="Logo" /> : <span className="muted">No logo</span>}
           <button type="button" onClick={() => fileRef.current?.click()} disabled={busy}>Upload logo</button>
-          {cfg.church.logo && <button type="button" onClick={removeLogo}>Remove</button>}
+          {view.logoUrl && <button type="button" onClick={removeLogo}>Remove</button>}
           <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])} />
         </div>
       </Section>

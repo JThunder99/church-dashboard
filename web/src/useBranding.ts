@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Branding } from '../../server/src/types';
 
-const fallback: Branding = { name: 'Church Dashboard', shortName: 'Production', accentColor: '#4f8cff', hasLogo: false, logoVersion: '' };
+const fallback: Branding = { name: 'Church Dashboard', shortName: 'Production', accentColor: '#4f8cff', logoUrl: null };
 
 export function useBranding() {
   const [branding, setBranding] = useState<Branding>(fallback);

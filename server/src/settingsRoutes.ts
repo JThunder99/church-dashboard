@@ -39,7 +39,8 @@ export async function settingsRoutes(app: FastifyInstance, opts: { onChange: () 
   // ----- config -----
   const view = () => {
     const pco = pcoAuth();
-    return { config: churchConfig(), secrets: { pcoConfigured: pco.source !== 'none', pcoSource: pco.source }, mock: config.mock };
+    const logo = config.church.logo;
+    return { config: churchConfig(), logoUrl: logo ? `/api/branding/logo?v=${encodeURIComponent(logo)}` : null, secrets: { pcoConfigured: pco.source !== 'none', pcoSource: pco.source }, mock: config.mock };
   };
 
   app.get('/api/config', { preHandler: requireAdmin }, async () => view());

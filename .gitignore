@@ -7,3 +7,5 @@ dist/
 church.config.json
 branding/
 church.secrets.json
+web/dist-demo/
+demo/

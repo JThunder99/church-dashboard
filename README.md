@@ -102,5 +102,9 @@ npm run dev:mock   # fake device data, no church network needed
 Web UI: http://localhost:5173 (Vite, proxies to the server on :3000). Mock mode uses the channel and
 mic names from the settings when they exist.
 
+`npm run build:demo` writes `demo/index.html`: a single-file demo of the web app with an in-browser
+fake server (simulated devices, settings kept in browser storage), handy for showing the dashboard
+without installing anything.
+
 Layout: `server/` (Fastify + WebSocket, one file per device in `server/src/integrations/`) and
 `web/` (React + Vite).

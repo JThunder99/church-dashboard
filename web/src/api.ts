@@ -1,8 +1,9 @@
-import type { ChurchConfig } from '../../server/src/config';
+import type { ChurchConfig } from '../../server/src/configSchema';
 
 export type { ChurchConfig };
 export interface ConfigView {
   config: ChurchConfig;
+  logoUrl: string | null;
   secrets: { pcoConfigured: boolean; pcoSource: 'env' | 'settings' | 'none' };
   mock: boolean;
 }

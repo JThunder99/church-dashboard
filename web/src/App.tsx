@@ -33,7 +33,7 @@ export function App() {
   return (
     <main>
       <div className="topbar">
-        {branding.hasLogo && <img className="logo" src={`/api/branding/logo?v=${encodeURIComponent(branding.logoVersion)}`} alt="" />}
+        {branding.logoUrl && <img className="logo" src={branding.logoUrl} alt="" />}
         <h1>{branding.name} <span className="muted">· {branding.shortName}</span></h1>
         <span className={`pill ${connected ? 'ok' : 'error'}`}>{connected ? 'live' : 'reconnecting'}</span>
         {state.mock && <span className="pill warn">mock data</span>}
