@@ -72,4 +72,5 @@ export interface Branding {
   shortName: string;
   accentColor: string;
   hasLogo: boolean;
+  logoVersion: string;
 }

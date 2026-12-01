@@ -5,6 +5,7 @@ import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
+import { settingsRoutes } from './settingsRoutes.js';
 import type { Branding, DashboardState } from './types.js';
 import { fetchPlanningCenter } from './integrations/planningCenter.js';
 import { fetchProPresenter } from './integrations/propresenter.js';
@@ -43,23 +44,32 @@ async function loop() {
   setTimeout(loop, config.mock ? 1000 : 2000);
 }
 
-const logoPath = config.church.logo ? path.resolve(config.configDir, config.church.logo) : null;
-const branding: Branding = {
+function logoPath(): string | null {
+  if (!config.church.logo) return null;
+  const p = path.resolve(config.configDir, config.church.logo);
+  return p.startsWith(config.configDir) && existsSync(p) ? p : null;
+}
+
+app.get('/api/branding', async (): Promise<Branding> => ({
   name: config.church.name,
-  shortName: config.church.shortName ?? 'Production',
-  accentColor: config.church.accentColor ?? '#4f8cff',
-  hasLogo: !!logoPath && existsSync(logoPath),
-};
-app.get('/api/branding', async () => branding);
+  shortName: config.church.shortName,
+  accentColor: config.church.accentColor,
+  hasLogo: !!logoPath(),
+  logoVersion: config.church.logo,
+}));
 app.get('/api/branding/logo', async (_req, reply) => {
-  if (!logoPath || !branding.hasLogo) return reply.code(404).send();
-  return reply.type(mimeFor(logoPath)).send(createReadStream(logoPath));
+  const p = logoPath();
+  if (!p) return reply.code(404).send();
+  reply.header('Cache-Control', 'no-cache');
+  return reply.type(mimeFor(p)).send(createReadStream(p));
 });
 
 function mimeFor(p: string) {
   const ext = path.extname(p).toLowerCase();
   return { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp' }[ext] ?? 'application/octet-stream';
 }
+
+await app.register(settingsRoutes, { onChange: () => { pcoCache = null; } });
 
 app.get('/api/health', async () => ({ ok: true, mock: config.mock }));
 app.get('/api/state', async () => state ?? (state = await refresh()));

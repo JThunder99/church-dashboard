@@ -15,18 +15,36 @@ The dashboard only **reads** from devices; it never changes a mixer or mic setti
 
 ![Dashboard in mock mode](docs/screenshot-mock.png)
 
+![Settings panel](docs/screenshot-settings.png)
+
+## Settings (the gear icon)
+
+Deploy with no configuration at all, then click **⚙** in the top-right corner of the dashboard.
+The first person to open it creates an **admin password**; after that, anyone can *view* the
+dashboard but only people with the password can change settings.
+
+From the settings panel you can set the church name, logo and accent color; connect Planning
+Center; and set up ProPresenter, the mixer (with channel names) and every wireless mic. Saving
+writes to the server and takes effect immediately. **Export / Import** downloads or loads the
+settings as JSON (never passwords or tokens) for backups or moving to another computer.
+
+Forgot the admin password? Delete `admin` from `church.secrets.json` on the server and restart,
+then create a new one.
+
 ## White label: what lives where
 
-Nothing church-specific belongs in this repository.
+Nothing church-specific belongs in this repository. The settings page writes these files next to
+each other (all gitignored):
 
-| File | Committed? | Contains |
-|---|---|---|
-| `church.config.example.json` | yes | Template |
-| `church.config.json` | **no** (gitignored) | Church name, logo, colors, device IPs, channel and mic names |
-| `.env` | **no** (gitignored) | Planning Center token, port, `MOCK_DEVICES` |
-| `branding/` | **no** (gitignored) | Logo file referenced by `church.logo` |
+| File | Contains |
+|---|---|
+| `church.config.json` | Church name, logo path, colors, device IPs, channel and mic names |
+| `church.secrets.json` | Admin password hash and Planning Center token (file mode 600) |
+| `branding/` | Uploaded logo |
+| `.env` (optional) | `PORT`, `MOCK_DEVICES`, or `PCO_APP_ID`/`PCO_SECRET` to override the settings page |
 
-Point at a config elsewhere with `CHURCH_CONFIG=/path/to/church.config.json`.
+`church.config.example.json` shows the file format if you'd rather edit by hand. Point at a
+config elsewhere with `CHURCH_CONFIG=/path/to/church.config.json`.
 
 ### Mixer notes
 
@@ -60,20 +78,19 @@ In each folder:
 
 1. Install Node.js 20+ (`brew install node`).
 2. `npm install`
-3. `cp church.config.example.json church.config.json` and `cp .env.example .env`, then edit both.
-4. `npm run build && npm start` (set `PORT=3001` in the workbench `.env`).
-5. Open `http://<mac-ip>:3000` (or `:3001`).
+3. `npm run build && npm start` (for the workbench: `PORT=3001 npm start`).
+4. Open `http://<mac-ip>:3000` (or `:3001`) and click **⚙** to configure.
 
 Because the dashboard is read-only, the workbench can safely point at the same live devices.
 To keep it running after reboots, use `pm2` (`npm i -g pm2 && pm2 start npm --name dashboard -- start && pm2 save && pm2 startup`).
 
 ### Device setup
 
-- **ProPresenter 7:** Settings → Network → *Enable Network*; set `propresenter.host`/`port`.
-- **SQ-7:** give the console a static IP on the production network; set `mixer.host`.
-- **Shure receivers:** static IPs, third-party control enabled; add them to `mics`.
+- **ProPresenter 7:** Settings → Network → *Enable Network*; enter its IP and port in ⚙ Settings.
+- **SQ-7:** give the console a static IP; in ⚙ Settings choose *Allen & Heath SQ*, enter the IP and MIDI channel, and name the channels to show.
+- **Shure receivers:** static IPs, third-party control enabled; add each mic in ⚙ Settings (leave the IP blank for mics that aren't networked).
 - **Planning Center:** create a Personal Access Token at https://api.planningcenteronline.com/oauth/applications
-  and put it in `.env`.
+  and paste the Application ID and Secret into ⚙ Settings.
 
 ## Development
 
@@ -83,7 +100,7 @@ npm run dev:mock   # fake device data, no church network needed
 ```
 
 Web UI: http://localhost:5173 (Vite, proxies to the server on :3000). Mock mode uses the channel and
-mic names from `church.config.json` when one exists.
+mic names from the settings when they exist.
 
 Layout: `server/` (Fastify + WebSocket, one file per device in `server/src/integrations/`) and
 `web/` (React + Vite).

@@ -1,10 +1,11 @@
-import { config } from '../config.js';
+import { config, pcoAuth } from '../config.js';
 import type { PlanningCenterState } from '../types.js';
 
 const API = 'https://api.planningcenteronline.com/services/v2';
 
 async function pco(path: string): Promise<any> {
-  const auth = Buffer.from(`${config.pcoAuth.appId}:${config.pcoAuth.secret}`).toString('base64');
+  const { appId, secret } = pcoAuth();
+  const auth = Buffer.from(`${appId}:${secret}`).toString('base64');
   const res = await fetch(`${API}${path}`, { headers: { Authorization: `Basic ${auth}` } });
   if (!res.ok) throw new Error(`Planning Center ${res.status} ${res.statusText}`);
   return res.json();
@@ -12,8 +13,8 @@ async function pco(path: string): Promise<any> {
 
 /** Fetches the next upcoming plan (items + team) from Planning Center Services. */
 export async function fetchPlanningCenter(): Promise<PlanningCenterState> {
-  if (!config.pcoAuth.appId || !config.pcoAuth.secret) {
-    return { health: 'offline', planTitle: '', serviceDate: null, items: [], team: [], error: 'PCO_APP_ID / PCO_SECRET not set' };
+  if (pcoAuth().source === 'none') {
+    return { health: 'offline', planTitle: '', serviceDate: null, items: [], team: [], error: 'Planning Center not connected — add a token in Settings' };
   }
   try {
     let typeId = config.planningCenter.serviceTypeId;

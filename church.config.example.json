@@ -1,5 +1,5 @@
 {
-  "$comment": "Copy to church.config.json (gitignored) and edit. Secrets (Planning Center token) go in .env, not here.",
+  "$comment": "Optional: the dashboard's settings page (gear icon) writes this file for you. Copy to church.config.json to edit by hand.",
   "church": {
     "name": "Your Church",
     "shortName": "Production",
@@ -20,15 +20,37 @@
     "port": 51325,
     "midiChannel": 1,
     "channels": [
-      { "channel": 1, "name": "Pastor" },
-      { "channel": 2, "name": "Worship Leader" },
-      { "channel": 3, "name": "BGV 1" },
-      { "channel": 4, "name": "BGV 2" }
+      {
+        "channel": 1,
+        "name": "Pastor"
+      },
+      {
+        "channel": 2,
+        "name": "Worship Leader"
+      },
+      {
+        "channel": 3,
+        "name": "BGV 1"
+      },
+      {
+        "channel": 4,
+        "name": "BGV 2"
+      }
     ]
   },
   "mics": [
-    { "name": "Pastor Handheld", "receiver": "192.168.1.70", "channel": 1 },
-    { "name": "Worship Leader", "receiver": "192.168.1.70", "channel": 2 },
-    { "name": "Choir Overhead" }
+    {
+      "name": "Pastor Handheld",
+      "receiver": "192.168.1.70",
+      "channel": 1
+    },
+    {
+      "name": "Worship Leader",
+      "receiver": "192.168.1.70",
+      "channel": 2
+    },
+    {
+      "name": "Choir Overhead"
+    }
   ]
 }

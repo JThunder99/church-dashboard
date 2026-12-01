@@ -1,0 +1,251 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, token, type ChurchConfig, type ConfigView } from './api';
+
+type Gate = 'loading' | 'setup' | 'login' | 'ready';
+
+export function Settings({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [gate, setGate] = useState<Gate>('loading');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api<{ passwordSet: boolean; authenticated: boolean }>('GET', '/api/admin/status')
+      .then((s) => setGate(!s.passwordSet ? 'setup' : s.authenticated ? 'ready' : 'login'))
+      .catch((e) => setError(String(e.message)));
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="panel" role="dialog" aria-label="Settings">
+        <header className="panel-head">
+          <h2>Settings</h2>
+          <button className="icon" onClick={onClose} aria-label="Close">✕</button>
+        </header>
+        {error && <p className="error">{error}</p>}
+        {gate === 'setup' && <PasswordForm mode="setup" onDone={() => setGate('ready')} />}
+        {gate === 'login' && <PasswordForm mode="login" onDone={() => setGate('ready')} />}
+        {gate === 'ready' && <Editor onSaved={onSaved} onSignedOut={() => { token.clear(); setGate('login'); }} />}
+      </div>
+    </div>
+  );
+}
+
+function PasswordForm({ mode, onDone }: { mode: 'setup' | 'login'; onDone: () => void }) {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === 'setup' && pw !== pw2) return setError("Passwords don't match");
+    setBusy(true); setError('');
+    try {
+      const { token: t } = await api<{ token: string }>('POST', `/api/admin/${mode}`, { password: pw });
+      token.set(t);
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="auth" onSubmit={submit}>
+      {mode === 'setup' ? (
+        <p>Create an admin password. Anyone on your network can view the dashboard, but only people with this password can change settings.</p>
+      ) : (
+        <p>Enter the admin password to change settings.</p>
+      )}
+      <label>Password<input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'setup' ? 'new-password' : 'current-password'} /></label>
+      {mode === 'setup' && <label>Confirm password<input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></label>}
+      {error && <p className="error">{error}</p>}
+      <button className="primary" disabled={busy || !pw}>{mode === 'setup' ? 'Create password' : 'Sign in'}</button>
+    </form>
+  );
+}
+
+const Section = ({ title, children, hint }: { title: string; hint?: string; children: ReactNode }) => (
+  <fieldset className="section">
+    <legend>{title}</legend>
+    {hint && <p className="hint">{hint}</p>}
+    {children}
+  </fieldset>
+);
+
+function Editor({ onSaved, onSignedOut }: { onSaved: () => void; onSignedOut: () => void }) {
+  const [view, setView] = useState<ConfigView | null>(null);
+  const [cfg, setCfg] = useState<ChurchConfig | null>(null);
+  const [pco, setPco] = useState({ appId: '', secret: '' });
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const handle = (err: unknown) => {
+    if ((err as { status?: number }).status === 401) return onSignedOut();
+    setError((err as Error).message);
+  };
+  const apply = (v: ConfigView) => { setView(v); setCfg(v.config); };
+  /** Logo changes save immediately; keep the user's other unsaved edits. */
+  const applyLogo = (v: ConfigView) => { setView(v); setCfg((c) => (c ? { ...c, church: { ...c.church, logo: v.config.church.logo } } : v.config)); };
+
+  useEffect(() => { api<ConfigView>('GET', '/api/config').then(apply).catch(handle); }, []);
+  if (!cfg || !view) return <p className="muted">{error || 'Loading…'}</p>;
+
+  const set = <K extends keyof ChurchConfig>(k: K, v: Partial<ChurchConfig[K]>) => setCfg({ ...cfg, [k]: { ...(cfg[k] as object), ...v } });
+
+  const save = async (extra?: { pco?: { appId: string; secret: string } | null }) => {
+    setBusy(true); setError(''); setStatus('');
+    try {
+      apply(await api<ConfigView>('PUT', '/api/config', { config: cfg, ...extra }));
+      setPco({ appId: '', secret: '' });
+      setStatus('Saved');
+      onSaved();
+    } catch (err) { handle(err); } finally { setBusy(false); }
+  };
+
+  const uploadLogo = async (file: File) => {
+    setBusy(true); setError('');
+    try { applyLogo(await api<ConfigView>('POST', '/api/branding/logo', file, file.type)); onSaved(); }
+    catch (err) { handle(err); } finally { setBusy(false); }
+  };
+  const removeLogo = async () => {
+    try { applyLogo(await api<ConfigView>('DELETE', '/api/branding/logo')); onSaved(); } catch (err) { handle(err); }
+  };
+
+  const exportConfig = () => {
+    const blob = new Blob([JSON.stringify(cfg, null, 2) + '\n'], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'church.config.json' });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  const importConfig = async (file: File) => {
+    try {
+      const imported = JSON.parse(await file.text()) as ChurchConfig;
+      setCfg({ ...imported, church: { ...imported.church, logo: cfg.church.logo } });
+      setStatus('Imported — review, then Save');
+    } catch { setError("That file isn't valid JSON"); }
+  };
+
+  const channels = cfg.mixer.channels;
+  const mics = cfg.mics;
+
+  return (
+    <form className="editor" onSubmit={(e) => { e.preventDefault(); save(pco.appId && pco.secret ? { pco } : undefined); }}>
+      <Section title="Church">
+        <div className="row">
+          <label>Name<input value={cfg.church.name} onChange={(e) => set('church', { name: e.target.value })} /></label>
+          <label>Subtitle<input value={cfg.church.shortName} onChange={(e) => set('church', { shortName: e.target.value })} placeholder="Production" /></label>
+          <label className="narrow">Accent<input type="color" value={cfg.church.accentColor} onChange={(e) => set('church', { accentColor: e.target.value })} /></label>
+        </div>
+        <div className="row logo-row">
+          {cfg.church.logo ? <img src={`/api/branding/logo?v=${encodeURIComponent(cfg.church.logo)}`} alt="Logo" /> : <span className="muted">No logo</span>}
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={busy}>Upload logo</button>
+          {cfg.church.logo && <button type="button" onClick={removeLogo}>Remove</button>}
+          <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])} />
+        </div>
+      </Section>
+
+      <Section title="Planning Center" hint="Create a Personal Access Token at api.planningcenteronline.com/oauth/applications. It's stored on the server and never shown again.">
+        <p className={view.secrets.pcoConfigured ? 'ok-text' : 'muted'}>
+          {view.secrets.pcoSource === 'env' ? '✓ Connected (set by the server’s .env file)' : view.secrets.pcoConfigured ? '✓ Token saved' : 'Not connected'}
+        </p>
+        {view.secrets.pcoSource !== 'env' && (
+          <div className="row">
+            <label>Application ID<input value={pco.appId} onChange={(e) => setPco({ ...pco, appId: e.target.value })} autoComplete="off" placeholder={view.secrets.pcoConfigured ? 'Leave blank to keep' : ''} /></label>
+            <label>Secret<input type="password" value={pco.secret} onChange={(e) => setPco({ ...pco, secret: e.target.value })} autoComplete="new-password" placeholder={view.secrets.pcoConfigured ? 'Leave blank to keep' : ''} /></label>
+            {view.secrets.pcoSource === 'settings' && <button type="button" className="danger" onClick={() => save({ pco: null })}>Disconnect</button>}
+          </div>
+        )}
+        <label>Service type ID <span className="muted">(optional — blank uses the first one)</span>
+          <input value={cfg.planningCenter.serviceTypeId} inputMode="numeric" onChange={(e) => set('planningCenter', { serviceTypeId: e.target.value })} />
+        </label>
+      </Section>
+
+      <Section title="ProPresenter" hint="In ProPresenter: Settings → Network → Enable Network.">
+        <div className="row">
+          <label>IP address<input value={cfg.propresenter.host} onChange={(e) => set('propresenter', { host: e.target.value })} placeholder="192.168.1.50" /></label>
+          <label className="narrow">Port<input type="number" value={cfg.propresenter.port} onChange={(e) => set('propresenter', { port: Number(e.target.value) })} /></label>
+        </div>
+      </Section>
+
+      <Section title="Mixer">
+        <div className="row">
+          <label>Console
+            <select value={cfg.mixer.type} onChange={(e) => set('mixer', { type: e.target.value as ChurchConfig['mixer']['type'] })}>
+              <option value="none">None</option>
+              <option value="sq">Allen &amp; Heath SQ-5 / SQ-6 / SQ-7</option>
+              <option value="x32">Behringer X32 / Midas M32</option>
+            </select>
+          </label>
+          {cfg.mixer.type !== 'none' && <>
+            <label>IP address<input value={cfg.mixer.host} onChange={(e) => set('mixer', { host: e.target.value })} placeholder="192.168.1.60" /></label>
+            <label className="narrow">Port<input type="number" value={cfg.mixer.port ?? ''} placeholder={cfg.mixer.type === 'sq' ? '51325' : '10023'} onChange={(e) => set('mixer', { port: e.target.value ? Number(e.target.value) : null })} /></label>
+            {cfg.mixer.type === 'sq' && <label className="narrow">MIDI ch<input type="number" min={1} max={16} value={cfg.mixer.midiChannel} onChange={(e) => set('mixer', { midiChannel: Number(e.target.value) })} /></label>}
+          </>}
+        </div>
+        {cfg.mixer.type !== 'none' && <>
+          <p className="hint">{cfg.mixer.type === 'sq'
+            ? 'SQ consoles don’t share channel names over the network, so name each channel you want to see.'
+            : 'Leave a name blank to use the name from the console.'}</p>
+          <table className="edit-table">
+            <thead><tr><th>Input</th><th>Name</th><th /></tr></thead>
+            <tbody>
+              {channels.map((ch, i) => (
+                <tr key={i}>
+                  <td><input type="number" min={1} value={ch.channel} onChange={(e) => set('mixer', { channels: channels.map((c, j) => (j === i ? { ...c, channel: Number(e.target.value) } : c)) })} /></td>
+                  <td><input value={ch.name} onChange={(e) => set('mixer', { channels: channels.map((c, j) => (j === i ? { ...c, name: e.target.value } : c)) })} /></td>
+                  <td><button type="button" className="icon" aria-label="Remove" onClick={() => set('mixer', { channels: channels.filter((_, j) => j !== i) })}>✕</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button type="button" onClick={() => set('mixer', { channels: [...channels, { channel: (channels.at(-1)?.channel ?? 0) + 1, name: '' }] })}>+ Add channel</button>
+        </>}
+      </Section>
+
+      <Section title="Wireless mics" hint="Add every mic. Fill in the receiver IP for networked Shure receivers (ULX-D, QLX-D, Axient); leave it blank for mics that aren't on the network.">
+        <table className="edit-table">
+          <thead><tr><th>Name</th><th>Receiver IP</th><th>Ch</th><th /></tr></thead>
+          <tbody>
+            {mics.map((m, i) => {
+              const upd = (v: Partial<typeof m>) => setCfg({ ...cfg, mics: mics.map((x, j) => (j === i ? { ...x, ...v } : x)) });
+              return (
+                <tr key={i}>
+                  <td><input value={m.name} onChange={(e) => upd({ name: e.target.value })} /></td>
+                  <td><input value={m.receiver} placeholder="not networked" onChange={(e) => upd({ receiver: e.target.value })} /></td>
+                  <td><input type="number" min={1} max={8} value={m.channel ?? ''} disabled={!m.receiver} onChange={(e) => upd({ channel: e.target.value ? Number(e.target.value) : null })} /></td>
+                  <td><button type="button" className="icon" aria-label="Remove" onClick={() => setCfg({ ...cfg, mics: mics.filter((_, j) => j !== i) })}>✕</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <button type="button" onClick={() => setCfg({ ...cfg, mics: [...mics, { name: '', receiver: '', channel: null }] })}>+ Add mic</button>
+      </Section>
+
+      <Section title="Backup" hint="Export saves these settings (never passwords or tokens) so you can keep a copy or move to another computer.">
+        <div className="row">
+          <button type="button" onClick={exportConfig}>Export settings</button>
+          <button type="button" onClick={() => importRef.current?.click()}>Import settings…</button>
+          <input ref={importRef} type="file" hidden accept="application/json,.json" onChange={(e) => e.target.files?.[0] && importConfig(e.target.files[0])} />
+        </div>
+      </Section>
+
+      <footer className="panel-foot">
+        {error && <span className="error">{error}</span>}
+        {status && <span className="ok-text">{status}</span>}
+        <button type="button" onClick={() => { token.clear(); onSignedOut(); }}>Sign out</button>
+        <button className="primary" disabled={busy}>Save</button>
+      </footer>
+    </form>
+  );
+}

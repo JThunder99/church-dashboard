@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Settings } from './Settings';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
@@ -22,17 +23,21 @@ const Meter = ({ value }: { value: number }) => (
 
 export function App() {
   const { state, connected } = useDashboard();
-  const branding = useBranding();
-  if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}</main>;
+  const { branding, reload } = useBranding();
+  const [showSettings, setShowSettings] = useState(false);
+  const gear = <button className="gear" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings">⚙</button>;
+  const settings = showSettings && <Settings onClose={() => setShowSettings(false)} onSaved={reload} />;
+  if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}{gear}{settings}</main>;
   const { planningCenter: pco, propresenter: pp, mixer, mics } = state;
 
   return (
     <main>
       <div className="topbar">
-        {branding.hasLogo && <img className="logo" src="/api/branding/logo" alt="" />}
+        {branding.hasLogo && <img className="logo" src={`/api/branding/logo?v=${encodeURIComponent(branding.logoVersion)}`} alt="" />}
         <h1>{branding.name} <span className="muted">· {branding.shortName}</span></h1>
         <span className={`pill ${connected ? 'ok' : 'error'}`}>{connected ? 'live' : 'reconnecting'}</span>
         {state.mock && <span className="pill warn">mock data</span>}
+        {gear}
       </div>
       <div className="grid">
         <Card title="Service Plan" health={pco.health} error={pco.error}>
@@ -87,6 +92,7 @@ export function App() {
           </table>
         </Card>
       </div>
+      {settings}
     </main>
   );
 }
