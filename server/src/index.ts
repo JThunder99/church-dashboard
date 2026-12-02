@@ -13,7 +13,7 @@ import { fetchMixer } from './integrations/mixer.js';
 import { fetchMics } from './integrations/shure.js';
 import { mockState } from './integrations/mock.js';
 
-const app = Fastify({ logger: true });
+const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, disableRequestLogging: true });
 await app.register(websocket);
 
 let state: DashboardState | null = null;
@@ -79,7 +79,10 @@ app.get('/ws', { websocket: true }, (socket) => {
 });
 
 // Serve the built web app in production.
-const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+// WEB_DIST is set by the Mac app (web files live in the app bundle); otherwise use the repo's build.
+const webDist = process.env.WEB_DIST
+  ? path.resolve(process.env.WEB_DIST)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
 
 await app.listen({ port: config.port, host: '0.0.0.0' });

@@ -1,0 +1,62 @@
+name: macOS app
+
+# Builds "Church Dashboard.app" + .dmg on a real Mac, launches it to check it works, and
+# keeps the .dmg as a downloadable build artifact. Pushing a tag like v0.2.0 also publishes
+# a GitHub Release with the .dmg attached.
+on:
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Build app and disk image
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          macos/build-app.sh
+
+      - name: Smoke test
+        run: macos/smoke-test.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Church-Dashboard-macOS
+          path: build/macos/*.dmg
+          retention-days: 30
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/macos/*.dmg \
+            --title "Church Dashboard $GITHUB_REF_NAME" \
+            --notes-file docs/install-mac.md

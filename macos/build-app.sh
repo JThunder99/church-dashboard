@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Builds "Church Dashboard.app" and a .dmg. Runs on macOS (Xcode command-line tools + Bun + Node).
+#
+#   macos/build-app.sh                 # ad-hoc signed (users click "Open Anyway" once)
+#   CODESIGN_IDENTITY="Developer ID Application: …" macos/build-app.sh   # signed for distribution
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VERSION="${VERSION:-$(node -p "require('./package.json').version")}"
+BUILD="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+OUT="build/macos"
+APP="$OUT/Church Dashboard.app"
+DMG="$OUT/Church-Dashboard-$VERSION.dmg"
+
+echo "==> Building Church Dashboard $VERSION ($BUILD)"
+rm -rf "$OUT"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/server"
+
+echo "==> Web app"
+npm run build --workspace web
+cp -R web/dist "$APP/Contents/Resources/web"
+
+echo "==> Server (Apple Silicon + Intel)"
+bun build server/src/index.ts --compile --minify --target=bun-darwin-arm64 --outfile "$APP/Contents/Resources/server/church-dashboard-server-arm64"
+bun build server/src/index.ts --compile --minify --target=bun-darwin-x64   --outfile "$APP/Contents/Resources/server/church-dashboard-server-x64"
+
+echo "==> Menu-bar app (universal)"
+swiftc -O -target arm64-apple-macos13  -o "$OUT/app-arm64" macos/App/main.swift
+swiftc -O -target x86_64-apple-macos13 -o "$OUT/app-x64"   macos/App/main.swift
+lipo -create -output "$APP/Contents/MacOS/Church Dashboard" "$OUT/app-arm64" "$OUT/app-x64"
+rm "$OUT/app-arm64" "$OUT/app-x64"
+
+sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" macos/App/Info.plist > "$APP/Contents/Info.plist"
+plutil -lint "$APP/Contents/Info.plist"
+
+echo "==> Icon"
+ICONSET="$OUT/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for s in 16 32 128 256 512; do
+  sips -z $s $s macos/AppIcon.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) macos/AppIcon.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$ICONSET"
+
+echo "==> Signing"
+if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+  SIGN=(codesign --force --timestamp --options runtime --entitlements macos/entitlements.plist --sign "$CODESIGN_IDENTITY")
+else
+  SIGN=(codesign --force --sign -)   # ad-hoc
+fi
+"${SIGN[@]}" "$APP/Contents/Resources/server/"church-dashboard-server-*
+"${SIGN[@]}" "$APP"
+codesign --verify --deep --strict "$APP"
+
+echo "==> Disk image"
+STAGE="$OUT/dmg"
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "Church Dashboard" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+rm -rf "$STAGE"
+[[ -n "${CODESIGN_IDENTITY:-}" ]] && codesign --force --sign "$CODESIGN_IDENTITY" "$DMG"
+
+du -sh "$APP" "$DMG"
+echo "==> Done: $DMG"

@@ -59,7 +59,19 @@ config elsewhere with `CHURCH_CONFIG=/path/to/church.config.json`.
 List every mic in `mics`. Mics with a `receiver` IP (and `channel`) are polled live; mics without
 one are shown as *not monitored* so the list still matches the stage.
 
-## Running it: production and workbench
+## Install on a Mac (no Terminal)
+
+Download the `.dmg` from [Releases](https://github.com/JThunder99/church-dashboard/releases),
+drag **Church Dashboard** to Applications and open it. It runs from the menu bar, starts at login
+and opens the dashboard in your browser. Full steps, including the one-time macOS security
+prompt: [docs/install-mac.md](docs/install-mac.md).
+
+The app is built by GitHub Actions on a real Mac (`.github/workflows/macos-app.yml`): every push to
+`main`/`develop` produces a test build (under the workflow run's *Artifacts*), and pushing a tag like
+`v0.2.0` publishes a Release. Build it yourself on a Mac with `macos/build-app.sh` (needs Xcode
+command-line tools, Node and Bun).
+
+## Running from source: production and workbench
 
 Run two copies on the church Mac, each with its own `church.config.json` and `.env`:
 
