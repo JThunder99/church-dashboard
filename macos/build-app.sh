@@ -22,7 +22,7 @@ cp -R web/dist "$APP/Contents/Resources/web"
 
 echo "==> Server (Apple Silicon + Intel)"
 bun build server/src/index.ts --compile --minify --target=bun-darwin-arm64 --outfile "$APP/Contents/Resources/server/church-dashboard-server-arm64"
-bun build server/src/index.ts --compile --minify --target=bun-darwin-x64   --outfile "$APP/Contents/Resources/server/church-dashboard-server-x64"
+bun build server/src/index.ts --compile --minify --target=bun-darwin-x64-baseline --outfile "$APP/Contents/Resources/server/church-dashboard-server-x64"
 
 echo "==> Menu-bar app (universal)"
 swiftc -O -target arm64-apple-macos13  -o "$OUT/app-arm64" macos/App/main.swift
