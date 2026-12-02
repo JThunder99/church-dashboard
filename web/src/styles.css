@@ -2,8 +2,9 @@
   --bg: #0f1115; --card: #181b22; --text: #e8eaf0; --muted: #8a90a0; --border: #2a2f3a;
   --ok: #2fb67c; --warn: #e0a030; --error: #e0504a; --offline: #5a6070; --accent: #4f8cff;
   font-family: system-ui, -apple-system, sans-serif; color: var(--text); background: var(--bg);
+  color-scheme: dark;
 }
-body { margin: 0; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
 main { padding: 16px; }
 .loading { display: grid; place-items: center; height: 100vh; color: var(--muted); }
 .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
@@ -20,7 +21,7 @@ main { padding: 16px; }
 .muted { color: var(--muted); }
 .error { color: var(--error); font-size: .85rem; }
 .slide { border-radius: 8px; padding: 12px; margin: 8px 0; }
-.slide.current { background: #000; font-size: 1.25rem; text-align: center; min-height: 3em; display: grid; place-items: center; }
+.slide.current { background: #000; color: #fff; font-size: 1.25rem; text-align: center; min-height: 3em; display: grid; place-items: center; }
 .slide.next { background: var(--bg); color: var(--muted); font-size: .9rem; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 td { padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
