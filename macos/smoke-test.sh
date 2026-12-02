@@ -19,13 +19,13 @@ wait_for() { # url, seconds
   return 1
 }
 
-test_server() { # label, command...
-  local label=$1; shift
+test_server() { # label, seconds-to-wait, command...
+  local label=$1 timeout=$2; shift 2
   STEP="server binary ($label)"
   echo "==> Server binary ($label)"
   CHURCH_CONFIG="$TMP/$label/church.config.json" WEB_DIST="$RES/web" MOCK_DEVICES=1 PORT=3999 "$@" >"$TMP/$label.log" 2>&1 &
   local pid=$!
-  if ! wait_for http://127.0.0.1:3999/api/health 20; then
+  if ! wait_for http://127.0.0.1:3999/api/health "$timeout"; then
     echo "!! $label server did not answer; process $(kill -0 $pid 2>/dev/null && echo 'still running' || echo "exited ($(wait $pid; echo $?))")"
     cat "$TMP/$label.log"; kill $pid 2>/dev/null; exit 1
   fi
@@ -37,9 +37,10 @@ test_server() { # label, command...
   echo "    ok"
 }
 
-test_server arm64 "$RES/server/church-dashboard-server-arm64"
+test_server arm64 20 "$RES/server/church-dashboard-server-arm64"
 if arch -x86_64 /usr/bin/true 2>/dev/null; then
-  test_server x64 arch -x86_64 "$RES/server/church-dashboard-server-x64"
+  # Rosetta translates the binary on first run, which can take a while on CI.
+  test_server x64 120 arch -x86_64 "$RES/server/church-dashboard-server-x64"
 else
   echo "==> Skipping Intel server test (Rosetta not installed on this machine)"
 fi
