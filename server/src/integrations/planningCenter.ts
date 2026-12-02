@@ -3,6 +3,12 @@ import type { PlanningCenterState } from '../types.js';
 
 const API = 'https://api.planningcenteronline.com/services/v2';
 
+/** "2026-12-06T09:30:00Z" -> "2026-12-06T09:30:00" so browsers show 9:30 in any time zone. */
+export function toWallClock(sortDate: string | null | undefined): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)/.exec(sortDate ?? '');
+  return m ? m[1] : null;
+}
+
 async function pco(path: string): Promise<any> {
   const { appId, secret } = pcoAuth();
   const auth = Buffer.from(`${appId}:${secret}`).toString('base64');
@@ -14,7 +20,7 @@ async function pco(path: string): Promise<any> {
 /** Fetches the next upcoming plan (items + team) from Planning Center Services. */
 export async function fetchPlanningCenter(): Promise<PlanningCenterState> {
   if (pcoAuth().source === 'none') {
-    return { health: 'offline', planTitle: '', serviceDate: null, items: [], team: [], error: 'Planning Center not connected — add a token in Settings' };
+    return { health: 'offline', planTitle: '', serviceDate: null, items: [], team: [], error: 'Connect Planning Center in ⚙ Settings' };
   }
   try {
     let typeId = config.planningCenter.serviceTypeId;
@@ -35,7 +41,8 @@ export async function fetchPlanningCenter(): Promise<PlanningCenterState> {
     return {
       health: 'ok',
       planTitle: plan.attributes.title || plan.attributes.series_title || plan.attributes.dates,
-      serviceDate: plan.attributes.sort_date,
+      // Planning Center's sort_date is the church's local time with a misleading 'Z'; keep it as wall-clock time.
+      serviceDate: toWallClock(plan.attributes.sort_date),
       items: items.data.map((i: any) => ({
         title: i.attributes.title,
         length: i.attributes.length ?? 0,

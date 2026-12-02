@@ -67,3 +67,11 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .edit-table td { border: none; padding: 2px 4px; }
 .edit-table td:first-child input[type=number] { width: 70px; }
 .auth { display: flex; flex-direction: column; gap: 8px; max-width: 360px; margin-top: 16px; }
+
+/* service plan: numbered items, section headers unnumbered */
+.plan { padding-left: 0; list-style: none; counter-reset: item; }
+.plan li { counter-increment: item; padding: 1px 0 1px 2.2em; position: relative; }
+.plan li::before { content: counter(item) "."; position: absolute; left: 0; width: 1.8em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan li.plan-header { counter-increment: none; padding-left: 0; margin-top: 10px; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.plan li.plan-header::before { content: none; }
+.plan li.plan-header:first-child { margin-top: 0; }

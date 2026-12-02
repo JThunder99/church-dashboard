@@ -8,6 +8,13 @@ const lyrics = ['Great is Thy faithfulness', 'O God my Father', 'There is no sha
  * Fake data for development away from the church network. Channel and mic names come from
  * church.config.json when present, so a workbench config previews that church's real layout.
  */
+function nextSundayAt930(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T09:30:00`;
+}
+
 export function buildMockState(config: ChurchConfig, tick: number): Omit<DashboardState, 'updatedAt' | 'mock'> {
   const wave = (i: number) => Math.max(0, Math.min(1, 0.5 + 0.4 * Math.sin(tick / 3 + i)));
   const slide = tick % lyrics.length;
@@ -24,8 +31,8 @@ export function buildMockState(config: ChurchConfig, tick: number): Omit<Dashboa
     planningCenter: {
       health: 'ok',
       planTitle: 'Sunday Morning (sample plan)',
-      serviceDate: new Date(Date.now() + 5 * 864e5).toISOString(),
-      items: plan.map((title) => ({ title, length: 300, type: title.startsWith('Song') ? 'song' : 'item' })),
+      serviceDate: nextSundayAt930(),
+      items: [{ title: 'Pre-Service', length: 0, type: 'header' as const }, ...plan.map((title) => ({ title, length: 300, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))],
       team: [
         { name: 'Alex Rivera', position: 'Worship Leader', status: 'C' },
         { name: 'Sam Lee', position: 'Keys', status: 'C' },

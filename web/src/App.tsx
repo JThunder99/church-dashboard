@@ -17,6 +17,13 @@ function Card({ title, health, error, children }: { title: string; health: Healt
   );
 }
 
+/** Service dates arrive as local wall-clock time (no zone), e.g. 2026-12-06T09:30:00. */
+function formatServiceDate(s: string) {
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return d.toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 const Meter = ({ value }: { value: number }) => (
   <div className="meter"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>
 );
@@ -42,8 +49,12 @@ export function App() {
       <div className="grid">
         <Card title="Service Plan" health={pco.health} error={pco.error}>
           <h3>{pco.planTitle}</h3>
-          {pco.serviceDate && <p className="muted">{new Date(pco.serviceDate).toLocaleString()}</p>}
-          <ol>{pco.items.map((i, n) => <li key={n}>{i.title}</li>)}</ol>
+          {pco.serviceDate && <p className="muted">{formatServiceDate(pco.serviceDate)}</p>}
+          <ol className="plan">
+            {pco.items.map((i, n) => (i.type === 'header'
+              ? <li key={n} className="plan-header">{i.title}</li>
+              : <li key={n}>{i.title}</li>))}
+          </ol>
           <h4>Team</h4>
           <ul className="team">
             {pco.team.map((t) => (

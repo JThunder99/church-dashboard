@@ -8,6 +8,6 @@ export async function fetchMixer(): Promise<MixerState> {
   switch (config.mixer.type) {
     case 'sq': return fetchSQ();
     case 'x32': return fetchX32();
-    default: return { health: 'offline', model: null, channels: [], error: 'No mixer configured' };
+    default: return { health: 'offline', model: null, channels: [], error: 'Choose your mixer in ⚙ Settings' };
   }
 }

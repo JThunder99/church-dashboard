@@ -9,7 +9,7 @@ export interface ServicePlanItem {
 export interface PlanningCenterState {
   health: Health;
   planTitle: string;
-  serviceDate: string | null;
+  serviceDate: string | null; // local wall-clock time, no time zone (e.g. 2026-12-06T09:30:00)
   items: ServicePlanItem[];
   team: { name: string; position: string; status: 'C' | 'U' | 'D' }[];
   error?: string;

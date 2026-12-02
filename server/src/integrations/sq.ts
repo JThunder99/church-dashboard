@@ -47,7 +47,7 @@ export async function fetchSQ(): Promise<MixerState> {
   const host = config.mixer.host;
   const port = config.mixer.port ?? 51325;
   const midiChannel = config.mixer.midiChannel ?? 1;
-  if (!host) return { health: 'offline', model: null, channels: [], error: 'mixer.host not set in church.config.json' };
+  if (!host) return { health: 'offline', model: null, channels: [], error: 'Add the mixer’s IP address in ⚙ Settings' };
 
   const wanted = config.mixer.channels.filter((c) => c.channel >= 1 && c.channel <= SQ_INPUTS);
   const status = 0xb0 | (midiChannel - 1);

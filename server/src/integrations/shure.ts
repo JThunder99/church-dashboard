@@ -40,7 +40,7 @@ function queryReceiver(host: string): Promise<Map<number, Reading>> {
 
 /** Builds the mic list from church.config.json. Only mics with a `receiver` are polled. */
 export async function fetchMics(): Promise<MicsState> {
-  if (!config.mics.length) return { health: 'offline', mics: [], error: 'No mics listed in church.config.json' };
+  if (!config.mics.length) return { health: 'offline', mics: [], error: 'Add your wireless mics in ⚙ Settings' };
 
   const hosts = [...new Set(config.mics.map((m) => m.receiver).filter((h): h is string => !!h))];
   const settled = await Promise.allSettled(hosts.map(queryReceiver));
