@@ -46,7 +46,7 @@ jobs:
       - name: Smoke test
         run: macos/smoke-test.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Church-Dashboard-macOS
           path: build/macos/*.dmg
