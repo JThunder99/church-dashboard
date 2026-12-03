@@ -3,6 +3,7 @@ import { Settings } from './Settings';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
+import { useAppInfo } from './useAppInfo';
 
 function Card({ title, health, error, children }: { title: string; health: Health; error?: string; children: ReactNode }) {
   return (
@@ -32,8 +33,9 @@ export function App() {
   const { state, connected } = useDashboard();
   const { branding, reload } = useBranding();
   const [showSettings, setShowSettings] = useState(false);
+  const appInfo = useAppInfo();
   const gear = <button className="gear" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings">⚙</button>;
-  const settings = showSettings && <Settings onClose={() => setShowSettings(false)} onSaved={reload} />;
+  const settings = showSettings && <Settings onClose={() => setShowSettings(false)} onSaved={reload} appInfo={appInfo} />;
   if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}{gear}{settings}</main>;
   const { planningCenter: pco, propresenter: pp, mixer, mics } = state;
 
@@ -44,6 +46,11 @@ export function App() {
         <h1>{branding.name} <span className="muted">· {branding.shortName}</span></h1>
         <span className={`pill ${connected ? 'ok' : 'error'}`}>{connected ? 'live' : 'reconnecting'}</span>
         {state.mock && <span className="pill warn">mock data</span>}
+        {appInfo.info?.available && (
+          <button className="pill update-pill" onClick={() => setShowSettings(true)} title="Open Settings to install">
+            Update {appInfo.info.available.version} available
+          </button>
+        )}
         {gear}
       </div>
       <div className="grid">

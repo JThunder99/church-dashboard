@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, token, type ChurchConfig, type ConfigView } from './api';
+import type { AppInfo } from '../../server/src/types';
+
+type AppInfoHook = { info: AppInfo | null; reload: () => void };
 
 type Gate = 'loading' | 'setup' | 'login' | 'ready';
 
-export function Settings({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+export function Settings({ onClose, onSaved, appInfo }: { onClose: () => void; onSaved: () => void; appInfo: AppInfoHook }) {
   const [gate, setGate] = useState<Gate>('loading');
   const [error, setError] = useState('');
 
@@ -29,7 +32,7 @@ export function Settings({ onClose, onSaved }: { onClose: () => void; onSaved: (
         {error && <p className="error">{error}</p>}
         {gate === 'setup' && <PasswordForm mode="setup" onDone={() => setGate('ready')} />}
         {gate === 'login' && <PasswordForm mode="login" onDone={() => setGate('ready')} />}
-        {gate === 'ready' && <Editor onSaved={onSaved} onSignedOut={() => { token.clear(); setGate('login'); }} />}
+        {gate === 'ready' && <Editor onSaved={onSaved} appInfo={appInfo} onSignedOut={() => { token.clear(); setGate('login'); }} />}
       </div>
     </div>
   );
@@ -79,7 +82,7 @@ const Section = ({ title, children, hint }: { title: string; hint?: string; chil
   </fieldset>
 );
 
-function Editor({ onSaved, onSignedOut }: { onSaved: () => void; onSignedOut: () => void }) {
+function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSignedOut: () => void; appInfo: AppInfoHook }) {
   const [view, setView] = useState<ConfigView | null>(null);
   const [cfg, setCfg] = useState<ChurchConfig | null>(null);
   const [pco, setPco] = useState({ appId: '', secret: '' });
@@ -232,6 +235,8 @@ function Editor({ onSaved, onSignedOut }: { onSaved: () => void; onSignedOut: ()
         <button type="button" onClick={() => setCfg({ ...cfg, mics: [...mics, { name: '', receiver: '', channel: null }] })}>+ Add mic</button>
       </Section>
 
+      <Updates appInfo={appInfo} onError={handle} />
+
       <Section title="Backup" hint="Export saves these settings (never passwords or tokens) so you can keep a copy or move to another computer.">
         <div className="row">
           <button type="button" onClick={exportConfig}>Export settings</button>
@@ -247,5 +252,67 @@ function Editor({ onSaved, onSignedOut }: { onSaved: () => void; onSignedOut: ()
         <button className="primary" disabled={busy}>Save</button>
       </footer>
     </form>
+  );
+}
+
+function Updates({ appInfo, onError }: { appInfo: AppInfoHook; onError: (e: unknown) => void }) {
+  const { info, reload } = appInfo;
+  const [confirming, setConfirming] = useState(false);
+  if (!info) return null;
+
+  const send = async (body: { action: string; channel?: string }) => {
+    try {
+      await api('POST', '/api/app/update', body);
+      setConfirming(false);
+      setTimeout(reload, 300);
+    } catch (err) { onError(err); }
+  };
+
+  if (!info.managed) {
+    return (
+      <Section title="Updates">
+        <p className="hint">Version {info.version}. This copy runs from source: update it with <code>git pull</code> and rebuild. The Mac app updates itself from here.</p>
+      </Section>
+    );
+  }
+
+  const busy = info.state === 'checking' || info.state === 'downloading' || info.state === 'installing';
+  const statusText = {
+    checking: 'Checking for updates…',
+    downloading: `Downloading ${info.available?.version ?? 'update'}…`,
+    installing: 'Installing. The dashboard will be back in about a minute and reconnect on its own.',
+    error: info.error ?? 'Something went wrong.',
+    idle: info.available ? `Version ${info.available.version} is available.` : 'You have the newest version.',
+  }[info.state];
+
+  return (
+    <Section title="Updates" hint="Updates install only when you choose. The dashboard goes offline for about a minute, so avoid updating during a service.">
+      <p>
+        Installed: <strong>{info.version}</strong>{info.build ? <span className="muted"> (build {info.build})</span> : null}
+        {info.lastChecked && <span className="muted"> · checked {new Date(info.lastChecked).toLocaleString()}</span>}
+      </p>
+      <p className={info.state === 'error' ? 'error' : info.available ? 'ok-text' : 'muted'} role="status">{statusText}</p>
+      <div className="row">
+        <label>Update channel
+          <select value={info.channel} disabled={busy} onChange={(e) => send({ action: 'channel', channel: e.target.value })}>
+            <option value="stable">Stable (recommended)</option>
+            <option value="testing">Testing (develop builds, for a workbench)</option>
+          </select>
+        </label>
+        <button type="button" disabled={busy} onClick={() => send({ action: 'check' })}>Check now</button>
+        {info.available && !busy && !confirming && (
+          <button type="button" className="primary" onClick={() => setConfirming(true)}>Install {info.available.version}</button>
+        )}
+      </div>
+      {confirming && info.available && (
+        <div className="confirm" role="alertdialog" aria-label="Confirm update">
+          <p>Install {info.available.version} now? The dashboard goes offline for about a minute.</p>
+          <div className="row">
+            <button type="button" className="primary" onClick={() => send({ action: 'install' })}>Install and relaunch</button>
+            <button type="button" onClick={() => setConfirming(false)}>Not now</button>
+          </div>
+        </div>
+      )}
+    </Section>
   );
 }

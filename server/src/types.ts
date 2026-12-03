@@ -67,6 +67,17 @@ export interface DashboardState {
   mics: MicsState;
 }
 
+export interface AppInfo {
+  managed: boolean; // true when running inside the Mac app (in-app updates available)
+  version: string;
+  build: number | null;
+  channel: 'stable' | 'testing';
+  state: 'idle' | 'checking' | 'downloading' | 'installing' | 'error';
+  available?: { version: string; build: number; notesUrl?: string };
+  lastChecked?: string;
+  error?: string;
+}
+
 export interface Branding {
   name: string;
   shortName: string;

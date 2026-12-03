@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 
 VERSION="${VERSION:-$(node -p "require('./package.json').version")}"
 BUILD="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+# In-app updates read releases from here (see macos/App/Updater.swift). Forks get their own repo's releases.
+UPDATE_FEED="${UPDATE_FEED:-https://github.com/${GITHUB_REPOSITORY:-JThunder99/church-dashboard}/releases}"
+RELEASE_TAG="${RELEASE_TAG:-v$VERSION}"
 OUT="build/macos"
 APP="$OUT/Church Dashboard.app"
 DMG="$OUT/Church-Dashboard-$VERSION.dmg"
@@ -25,12 +28,13 @@ bun build server/src/index.ts --compile --minify --target=bun-darwin-arm64 --out
 bun build server/src/index.ts --compile --minify --target=bun-darwin-x64-baseline --outfile "$APP/Contents/Resources/server/church-dashboard-server-x64"
 
 echo "==> Menu-bar app (universal)"
-swiftc -O -target arm64-apple-macos13  -o "$OUT/app-arm64" macos/App/main.swift
-swiftc -O -target x86_64-apple-macos13 -o "$OUT/app-x64"   macos/App/main.swift
+SWIFT_SOURCES=(macos/App/main.swift macos/App/Updater.swift)
+swiftc -O -target arm64-apple-macos13  -o "$OUT/app-arm64" "${SWIFT_SOURCES[@]}"
+swiftc -O -target x86_64-apple-macos13 -o "$OUT/app-x64"   "${SWIFT_SOURCES[@]}"
 lipo -create -output "$APP/Contents/MacOS/Church Dashboard" "$OUT/app-arm64" "$OUT/app-x64"
 rm "$OUT/app-arm64" "$OUT/app-x64"
 
-sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" macos/App/Info.plist > "$APP/Contents/Info.plist"
+sed -e "s|__VERSION__|$VERSION|" -e "s|__BUILD__|$BUILD|" -e "s|__UPDATE_FEED__|$UPDATE_FEED|" macos/App/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"
 
 echo "==> Icon"
@@ -53,6 +57,21 @@ fi
 "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
 
+echo "==> Update package"
+ZIP="Church-Dashboard-$VERSION.zip"
+ditto -c -k --keepParent "$APP" "$OUT/$ZIP"
+SHA=$(shasum -a 256 "$OUT/$ZIP" | cut -d' ' -f1)
+cat > "$OUT/update.json" <<JSON
+{
+  "version": "$VERSION",
+  "build": $BUILD,
+  "url": "$UPDATE_FEED/download/$RELEASE_TAG/$ZIP",
+  "sha256": "$SHA",
+  "notesUrl": "$UPDATE_FEED/tag/$RELEASE_TAG"
+}
+JSON
+cat "$OUT/update.json"
+
 echo "==> Disk image"
 STAGE="$OUT/dmg"
 mkdir -p "$STAGE"
@@ -62,5 +81,5 @@ hdiutil create -volname "Church Dashboard" -srcfolder "$STAGE" -ov -format UDZO 
 rm -rf "$STAGE"
 [[ -n "${CODESIGN_IDENTITY:-}" ]] && codesign --force --sign "$CODESIGN_IDENTITY" "$DMG"
 
-du -sh "$APP" "$DMG"
+du -sh "$APP" "$DMG" "$OUT/$ZIP"
 echo "==> Done: $DMG"

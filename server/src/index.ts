@@ -6,6 +6,7 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { settingsRoutes } from './settingsRoutes.js';
+import { appUpdateRoutes } from './appUpdates.js';
 import type { Branding, DashboardState } from './types.js';
 import { fetchPlanningCenter } from './integrations/planningCenter.js';
 import { fetchProPresenter } from './integrations/propresenter.js';
@@ -69,6 +70,7 @@ function mimeFor(p: string) {
 }
 
 await app.register(settingsRoutes, { onChange: () => { pcoCache = null; } });
+await app.register(appUpdateRoutes);
 
 app.get('/api/health', async () => ({ ok: true, mock: config.mock }));
 app.get('/api/state', async () => state ?? (state = await refresh()));

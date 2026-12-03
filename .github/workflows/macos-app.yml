@@ -1,8 +1,9 @@
 name: macOS app
 
-# Builds "Church Dashboard.app" + .dmg on a real Mac, launches it to check it works, and
-# keeps the .dmg as a downloadable build artifact. Pushing a tag like v0.2.0 also publishes
-# a GitHub Release with the .dmg attached.
+# Builds "Church Dashboard.app" + .dmg on a real Mac, launches it, runs an in-app update, and
+# keeps the .dmg as a downloadable build artifact. Releases feed the app's built-in updater:
+#   - a tag like v0.3.0 publishes a Stable release (.dmg, .zip, update.json)
+#   - every push to develop replaces the rolling "testing" prerelease (Testing update channel)
 on:
   push:
     branches: [main, develop]
@@ -38,10 +39,27 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
 
-      - name: Build app and disk image
+      - name: Choose version and update channel
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
-          macos/build-app.sh
+          BASE=$(node -p "require('./package.json').version")
+          BUILD=$(git rev-list --count HEAD)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"; TAG="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_REF" == refs/heads/develop ]]; then
+            VERSION="$BASE-testing.$BUILD"; TAG=testing
+          else
+            VERSION="$BASE-dev.$BUILD"; TAG=none
+          fi
+          {
+            echo "VERSION=$VERSION"
+            echo "BUILD_NUMBER=$BUILD"
+            echo "RELEASE_TAG=$TAG"
+            echo "UPDATE_FEED=https://github.com/$GITHUB_REPOSITORY/releases"
+          } >> "$GITHUB_ENV"
+          echo "Building $VERSION (build $BUILD) for release '$TAG'"
+
+      - name: Build app and disk image
+        run: macos/build-app.sh
 
       - name: Smoke test
         run: macos/smoke-test.sh
@@ -52,11 +70,23 @@ jobs:
           path: build/macos/*.dmg
           retention-days: 30
 
+      - name: Publish testing build (develop)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete testing --cleanup-tag --yes || true
+          gh release create testing build/macos/*.dmg build/macos/*.zip build/macos/update.json \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Testing build $VERSION" \
+            --notes "Latest build of the develop branch for workbench testing — not for Sunday use. Macs on the Testing update channel can install it from the menu bar or ⚙ Settings."
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/macos/*.dmg \
+          gh release create "$GITHUB_REF_NAME" build/macos/*.dmg build/macos/*.zip build/macos/update.json \
+            --latest \
             --title "Church Dashboard $GITHUB_REF_NAME" \
             --notes-file docs/install-mac.md

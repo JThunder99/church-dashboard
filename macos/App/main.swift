@@ -56,6 +56,8 @@ final class ServerController {
         env["PORT"] = String(port)
         env["CHURCH_CONFIG"] = supportDir.appendingPathComponent("church.config.json").path
         env["WEB_DIST"] = Bundle.main.resourceURL!.appendingPathComponent("web").path
+        env["APP_MANAGED"] = "1" // enables in-dashboard updates (see Updater.swift)
+        env["APP_VERSION"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         p.environment = env
         p.currentDirectoryURL = supportDir
         if let handle = logHandle() {
@@ -199,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let defaults = UserDefaults.standard
     private lazy var server = ServerController(port: defaults.integer(forKey: "Port") > 0 ? defaults.integer(forKey: "Port") : 3000)
     private let sleepBlocker = SleepBlocker()
+    private lazy var updater = Updater(supportDir: server.supportDir)
     private var statusItem: NSStatusItem!
     private var healthy = false
     private var healthTimer: Timer?
@@ -207,6 +210,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let addressLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "")
     private let awakeItem = NSMenuItem(title: "Keep Mac Awake", action: #selector(toggleAwake), keyEquivalent: "")
+    private let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(updateClicked), keyEquivalent: "u")
+    private let stableItem = NSMenuItem(title: "Stable", action: #selector(chooseChannel(_:)), keyEquivalent: "")
+    private let testingItem = NSMenuItem(title: "Testing (develop builds)", action: #selector(chooseChannel(_:)), keyEquivalent: "")
 
     private var localURL: URL { URL(string: "http://localhost:\(server.port)/")! }
     private var networkURL: String? { lanAddress().map { "http://\($0):\(server.port)/" } }
@@ -220,6 +226,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         server.onChange = { [weak self] in self?.refresh() }
         server.start()
+
+        updater.log = { [weak self] in self?.server.log($0) }
+        updater.onChange = { [weak self] in self?.refresh() }
+        updater.startAutomaticChecks()
 
         healthTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.checkHealth() }
         checkHealth()
@@ -253,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false // we set isEnabled ourselves (e.g. while an update downloads)
         let title = NSMenuItem(title: appName, action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
@@ -270,6 +281,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(loginItem)
         awakeItem.target = self
         menu.addItem(awakeItem)
+        menu.addItem(.separator())
+
+        updateItem.target = self
+        menu.addItem(updateItem)
+        let channelMenu = NSMenu()
+        for (i, id) in [(stableItem, "stable"), (testingItem, "testing")] {
+            i.target = self
+            i.representedObject = id
+            channelMenu.addItem(i)
+        }
+        let channelItem = NSMenuItem(title: "Update Channel", action: nil, keyEquivalent: "")
+        channelItem.submenu = channelMenu
+        menu.addItem(channelItem)
         menu.addItem(.separator())
 
         menu.addItem(item("Restart Server", #selector(restartServer), "r"))
@@ -303,6 +327,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addressLine.title = networkURL.map { "Other devices: \($0)" } ?? "Not connected to a network"
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         awakeItem.state = sleepBlocker.active ? .on : .off
+
+        switch updater.state {
+        case .checking: updateItem.title = "Checking for Updates…"
+        case .downloading: updateItem.title = "Downloading Update…"
+        case .installing: updateItem.title = "Installing Update…"
+        default:
+            updateItem.title = updater.available.map { "Install Update \($0.version)…" } ?? "Check for Updates…"
+        }
+        updateItem.isEnabled = !updater.isBusy
+        stableItem.state = updater.channel == "stable" ? .on : .off
+        testingItem.state = updater.channel == "testing" ? .on : .off
     }
 
     // MARK: health
@@ -358,6 +393,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sleepBlocker.set(!sleepBlocker.active)
         defaults.set(sleepBlocker.active, forKey: "KeepAwake")
         refresh()
+    }
+
+    @objc private func updateClicked() {
+        if let update = updater.available {
+            confirmInstall(update)
+            return
+        }
+        updater.check { [weak self] update, error in
+            guard let self else { return }
+            if let update { self.confirmInstall(update); return }
+            self.alert(error == nil ? "You're up to date" : "Couldn't check for updates",
+                       error ?? "Church Dashboard \(self.updater.currentVersion) is the newest version on the \(self.updater.channel == "testing" ? "Testing" : "Stable") channel.")
+        }
+    }
+
+    private func confirmInstall(_ update: UpdateManifest) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Install Church Dashboard \(update.version)?"
+        a.informativeText = "You have \(updater.currentVersion). The dashboard goes offline for about a minute while it updates, then reopens on its own. Avoid updating during a service."
+        a.addButton(withTitle: "Install and Relaunch")
+        a.addButton(withTitle: "Later")
+        if a.runModal() == .alertFirstButtonReturn { updater.install() }
+    }
+
+    @objc private func chooseChannel(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, id != updater.channel else { return }
+        updater.channel = id
+        updater.check()
+    }
+
+    private func alert(_ title: String, _ text: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.runModal()
     }
 
     @objc private func restartServer() {

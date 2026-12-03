@@ -62,13 +62,16 @@ one are shown as *not monitored* so the list still matches the stage.
 ## Install on a Mac (no Terminal)
 
 Download the `.dmg` from [Releases](https://github.com/JThunder99/church-dashboard/releases),
-drag **Church Dashboard** to Applications and open it. It runs from the menu bar, starts at login
-and opens the dashboard in your browser. Full steps, including the one-time macOS security
+drag **Church Dashboard** to Applications and open it. It runs from the menu bar, starts at login,
+opens the dashboard in your browser, and updates itself (Stable or Testing channel) from the menu
+bar or ⚙ Settings. Full steps, including the one-time macOS security
 prompt: [docs/install-mac.md](docs/install-mac.md).
 
 The app is built by GitHub Actions on a real Mac (`.github/workflows/macos-app.yml`): every push to
-`main`/`develop` produces a test build (under the workflow run's *Artifacts*), and pushing a tag like
-`v0.2.0` publishes a Release. Build it yourself on a Mac with `macos/build-app.sh` (needs Xcode
+`main`/`develop` produces a test build (under the workflow run's *Artifacts*); each `develop` push also
+replaces the rolling **testing** prerelease that Testing-channel Macs update from; and pushing a tag
+like `v0.3.0` publishes a Stable release. Each release carries `update.json` + a zipped app for the
+in-app updater (`macos/App/Updater.swift`). Build it yourself on a Mac with `macos/build-app.sh` (needs Xcode
 command-line tools, Node and Bun).
 
 ## Running from source: production and workbench

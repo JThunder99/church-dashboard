@@ -19,6 +19,8 @@
   <!-- Asked once by macOS: the server talks to ProPresenter, the mixer and mic receivers on the church network -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>Church Dashboard connects to ProPresenter, your mixer and wireless mic receivers on your network to show their status.</string>
+  <!-- In-app updates: GitHub Releases of the repo this copy was built from -->
+  <key>UpdateFeedBase</key><string>__UPDATE_FEED__</string>
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
