@@ -81,3 +81,9 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .confirm { border: 1px solid var(--warn); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
 .confirm p { margin: 0 0 8px; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; }
+
+/* teams */
+.team-group h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 0 4px; }
+.team-count { font-size: .75rem; font-weight: 500; color: var(--warn); font-variant-numeric: tabular-nums; }
+.team-count.all { color: var(--ok); }
+.team { margin: 0; }

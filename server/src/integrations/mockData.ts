@@ -33,11 +33,23 @@ export function buildMockState(config: ChurchConfig, tick: number): Omit<Dashboa
       planTitle: 'Sunday Morning (sample plan)',
       serviceDate: nextSundayAt930(),
       items: [{ title: 'Pre-Service', length: 0, type: 'header' as const }, ...plan.map((title) => ({ title, length: 300, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))],
-      team: [
-        { name: 'Alex Rivera', position: 'Worship Leader', status: 'C' },
-        { name: 'Sam Lee', position: 'Keys', status: 'C' },
-        { name: 'Jordan Park', position: 'Front of House', status: 'U' },
-        { name: 'Casey Morgan', position: 'ProPresenter', status: 'D' },
+      teams: [
+        {
+          name: 'Worship',
+          members: [
+            { name: 'Alex Rivera', position: 'Worship Leader', status: 'C' },
+            { name: 'Sam Lee', position: 'Keys', status: 'C' },
+            { name: 'Jamie Cole', position: 'Drums', status: 'U' },
+          ],
+        },
+        {
+          name: 'Production',
+          members: [
+            { name: 'Jordan Park', position: 'Front of House', status: 'U' },
+            { name: 'Casey Morgan', position: 'ProPresenter', status: 'D' },
+            { name: 'Riley Brooks', position: 'Camera', status: 'C' },
+          ],
+        },
       ],
     },
     propresenter: {

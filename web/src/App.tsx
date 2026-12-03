@@ -62,12 +62,27 @@ export function App() {
               ? <li key={n} className="plan-header">{i.title}</li>
               : <li key={n}>{i.title}</li>))}
           </ol>
-          <h4>Team</h4>
-          <ul className="team">
-            {pco.team.map((t) => (
-              <li key={t.name}><span className={`dot s${t.status}`} />{t.name} <span className="muted">— {t.position}</span></li>
-            ))}
-          </ul>
+          {pco.teams.map((team) => {
+            const confirmed = team.members.filter((m) => m.status === 'C').length;
+            return (
+              <div className="team-group" key={team.name}>
+                <h4>
+                  {team.name}
+                  <span className={`team-count ${confirmed === team.members.length ? 'all' : ''}`}>
+                    {confirmed}/{team.members.length} confirmed
+                  </span>
+                </h4>
+                <ul className="team">
+                  {team.members.map((t, i) => (
+                    <li key={`${t.name}-${i}`}>
+                      <span className={`dot s${t.status}`} title={{ C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
+                      {t.name} <span className="muted">— {t.position}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </Card>
 
         <Card title="ProPresenter" health={pp.health} error={pp.error}>
