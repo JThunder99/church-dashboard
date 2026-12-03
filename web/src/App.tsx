@@ -62,21 +62,25 @@ export function App() {
               ? <li key={n} className="plan-header">{i.title}</li>
               : <li key={n}>{i.title}</li>))}
           </ol>
-          {pco.teams.map((team) => {
-            const confirmed = team.members.filter((m) => m.status === 'C').length;
+          {pco.teams.map((team, g) => {
+            const counted = team.members.filter((m) => !m.replaced);
+            const confirmed = counted.filter((m) => m.status === 'C').length;
+            const members = [...counted, ...team.members.filter((m) => m.replaced)];
+            const newTime = team.time && team.time !== pco.teams[g - 1]?.time;
             return (
-              <div className="team-group" key={team.name}>
+              <div className="team-group" key={`${team.time ?? ''}-${team.name}`}>
+                {newTime && <h4 className="service-time">{team.time} service</h4>}
                 <h4>
                   {team.name}
-                  <span className={`team-count ${confirmed === team.members.length ? 'all' : ''}`}>
-                    {confirmed}/{team.members.length} confirmed
+                  <span className={`team-count ${confirmed === counted.length ? 'all' : ''}`}>
+                    {confirmed}/{counted.length} confirmed
                   </span>
                 </h4>
                 <ul className="team">
-                  {team.members.map((t, i) => (
-                    <li key={`${t.name}-${i}`}>
-                      <span className={`dot s${t.status}`} title={{ C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
-                      {t.name} <span className="muted">— {t.position}</span>
+                  {members.map((t, i) => (
+                    <li key={`${t.name}-${i}`} className={t.replaced ? 'replaced' : undefined}>
+                      <span className={`dot s${t.status}`} title={t.replaced ? 'Declined (replaced)' : { C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
+                      {t.name} <span className="muted">— {t.position}{t.replaced ? ' · declined, replaced' : ''}</span>
                     </li>
                   ))}
                 </ul>

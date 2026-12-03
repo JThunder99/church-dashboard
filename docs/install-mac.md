@@ -22,6 +22,7 @@ when the Mac logs in.
 
 | Menu item | What it does |
 |---|---|
+| Version … (build …) | The version this Mac is running (also shown when you hover over the icon) |
 | Open Dashboard | Opens the dashboard in your browser |
 | Other devices: http://… | The address to open on iPads, phones and other computers on the same network |
 | Copy Address for Other Devices | Copies that address |

@@ -258,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else {
                 button.title = "CD"
             }
-            button.toolTip = appName
+            button.toolTip = "\(appName) \(updater.currentVersion)"
         }
 
         let menu = NSMenu()
@@ -267,6 +267,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let title = NSMenuItem(title: appName, action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
+        let version = NSMenuItem(title: "Version \(updater.currentVersion) (build \(updater.currentBuild))", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
         statusLine.isEnabled = false
         menu.addItem(statusLine)
         menu.addItem(.separator())

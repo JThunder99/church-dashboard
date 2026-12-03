@@ -10,10 +10,14 @@ export interface TeamMember {
   name: string;
   position: string;
   status: 'C' | 'U' | 'D'; // confirmed, unconfirmed, declined
+  /** Declined, and someone else fills the same position at this service time: not counted. */
+  replaced?: boolean;
 }
 
 export interface PlanTeam {
   name: string;
+  /** Service time this group serves (e.g. "9:30 AM"); null when the plan has a single service time. */
+  time: string | null;
   members: TeamMember[];
 }
 
@@ -22,7 +26,7 @@ export interface PlanningCenterState {
   planTitle: string;
   serviceDate: string | null; // local wall-clock time, no time zone (e.g. 2026-12-06T09:30:00)
   items: ServicePlanItem[];
-  /** People scheduled on this plan, grouped by Planning Center team (in the church's team order). */
+  /** People scheduled on this plan, grouped by service time, then team (in the church's team order). */
   teams: PlanTeam[];
   error?: string;
 }

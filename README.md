@@ -5,7 +5,7 @@ browser on the church network: laptop, iPad, phone) shows:
 
 | Panel | Source | How it connects |
 |---|---|---|
-| Service plan & team | Planning Center Services | REST API over the internet (Personal Access Token) |
+| Service plan & team (per service time and team; declined people who were replaced aren't counted) | Planning Center Services | REST API over the internet (Personal Access Token) |
 | Current / next slide, timers | ProPresenter 7 | ProPresenter's local network API (HTTP) |
 | Mutes & fader positions | Allen & Heath SQ-5/6/7 | SQ MIDI protocol over TCP 51325 |
 | Names, faders, mutes | Behringer X32 / Midas M32 | OSC over UDP 10023 |

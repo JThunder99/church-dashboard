@@ -36,6 +36,7 @@ export function buildMockState(config: ChurchConfig, tick: number): Omit<Dashboa
       teams: [
         {
           name: 'Worship',
+          time: '9:30 AM',
           members: [
             { name: 'Alex Rivera', position: 'Worship Leader', status: 'C' },
             { name: 'Sam Lee', position: 'Keys', status: 'C' },
@@ -44,10 +45,30 @@ export function buildMockState(config: ChurchConfig, tick: number): Omit<Dashboa
         },
         {
           name: 'Production',
+          time: '9:30 AM',
           members: [
-            { name: 'Jordan Park', position: 'Front of House', status: 'U' },
-            { name: 'Casey Morgan', position: 'ProPresenter', status: 'D' },
+            { name: 'Jordan Park', position: 'Front of House', status: 'C' },
+            { name: 'Casey Morgan', position: 'ProPresenter', status: 'C' },
             { name: 'Riley Brooks', position: 'Camera', status: 'C' },
+          ],
+        },
+        {
+          name: 'Worship',
+          time: '11:00 AM',
+          members: [
+            { name: 'Alex Rivera', position: 'Worship Leader', status: 'C' },
+            { name: 'Sam Lee', position: 'Keys', status: 'C' },
+            { name: 'Drew Hayes', position: 'Drums', status: 'U' },
+          ],
+        },
+        {
+          name: 'Production',
+          time: '11:00 AM',
+          members: [
+            { name: 'Jordan Park', position: 'Front of House', status: 'C' },
+            { name: 'Taylor Quinn', position: 'ProPresenter', status: 'C' },
+            { name: 'Riley Brooks', position: 'Camera', status: 'U' },
+            { name: 'Casey Morgan', position: 'ProPresenter', status: 'D', replaced: true },
           ],
         },
       ],
