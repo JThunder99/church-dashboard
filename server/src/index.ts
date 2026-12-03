@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
@@ -18,18 +19,20 @@ const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, disabl
 await app.register(websocket);
 
 let state: DashboardState | null = null;
+/** Fingerprint of the web app's index.html; open pages reload when it changes (after an update). */
+let webBuild = '';
 let pcoCache: { at: number; data: DashboardState['planningCenter'] } | null = null;
 
 async function refresh(): Promise<DashboardState> {
   if (config.mock) {
-    return { updatedAt: new Date().toISOString(), mock: true, ...mockState() };
+    return { updatedAt: new Date().toISOString(), mock: true, webBuild, ...mockState() };
   }
   // Planning Center changes rarely and is rate-limited — poll it once a minute.
   if (!pcoCache || Date.now() - pcoCache.at > 60_000) {
     pcoCache = { at: Date.now(), data: await fetchPlanningCenter() };
   }
   const [propresenter, mixer, mics] = await Promise.all([fetchProPresenter(), fetchMixer(), fetchMics()]);
-  return { updatedAt: new Date().toISOString(), mock: false, planningCenter: pcoCache.data, propresenter, mixer, mics };
+  return { updatedAt: new Date().toISOString(), mock: false, webBuild, planningCenter: pcoCache.data, propresenter, mixer, mics };
 }
 
 const clients = new Set<{ send: (s: string) => void }>();
@@ -85,7 +88,12 @@ app.get('/ws', { websocket: true }, (socket) => {
 const webDist = process.env.WEB_DIST
   ? path.resolve(process.env.WEB_DIST)
   : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
-if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
+if (existsSync(webDist)) {
+  await app.register(fastifyStatic, { root: webDist });
+  try {
+    webBuild = createHash('sha256').update(readFileSync(path.join(webDist, 'index.html'))).digest('hex').slice(0, 12);
+  } catch { /* no index.html (dev server): pages never auto-reload */ }
+}
 
 await app.listen({ port: config.port, host: '0.0.0.0' });
 loop();

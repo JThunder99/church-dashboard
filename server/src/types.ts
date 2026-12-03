@@ -77,6 +77,8 @@ export interface MicsState {
 export interface DashboardState {
   updatedAt: string;
   mock: boolean;
+  /** Changes when the server is updated with a new web app; open pages reload to pick it up. */
+  webBuild?: string;
   planningCenter: PlanningCenterState;
   propresenter: ProPresenterState;
   mixer: MixerState;
