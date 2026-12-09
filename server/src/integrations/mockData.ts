@@ -17,6 +17,22 @@ function next(weekday: number, time: string, weeksLater = 0): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${time}:00`;
 }
 
+/** A slide picture for mock mode: the lyric on a dark background, as an SVG data URL. */
+function slideImage(text: string, bg = '#000'): string {
+  const esc = text.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`).toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="${bg}"/>`
+    + `<text x="160" y="94" fill="#fff" font-family="Helvetica,Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">${esc}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const mockGroups = [
+  { name: 'Verse 1', color: 'rgb(0 119 204)' },
+  { name: 'Verse 1', color: 'rgb(0 119 204)' },
+  { name: 'Chorus', color: 'rgb(204 0 85)' },
+  { name: 'Chorus', color: 'rgb(204 0 85)' },
+  { name: 'Bridge', color: 'rgb(119 68 204)' },
+];
+
 /** Sample upcoming plans from two service types, soonest first. */
 export function mockPlans(): PlanOption[] {
   return [
@@ -121,6 +137,20 @@ export function buildMockState(config: ChurchConfig, tick: number, selection: Pl
       currentText: lyrics[slide],
       nextText: lyrics[(slide + 1) % lyrics.length],
       timers: [{ name: 'Service Countdown', time: `00:${String(59 - (tick % 60)).padStart(2, '0')}:00` }],
+      slides: lyrics.map((text, i) => ({
+        label: i === 0 ? 'Intro' : '', text, group: mockGroups[i].name, color: mockGroups[i].color, thumb: slideImage(text),
+      })),
+      // The announcement video loops every 90 seconds and pauses for 5.
+      media: [{
+        layer: 'announcement',
+        name: 'Announcements (sample video)',
+        playing: tick % 95 < 90,
+        elapsed: Math.min(tick % 95, 90),
+        length: 90,
+        audioOnly: false,
+        thumb: slideImage('ANNOUNCEMENTS', '#1d3a5f'),
+      }],
+      videoCountdown: null,
     },
     mixer: {
       health: 'ok',

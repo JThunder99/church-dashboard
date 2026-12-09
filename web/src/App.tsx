@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Settings } from './Settings';
 import { PlanPicker } from './PlanPicker';
+import { ProPresenterCard } from './ProPresenterCard';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
 import { useAppInfo } from './useAppInfo';
 
-function Card({ title, health, error, children }: { title: string; health: Health; error?: string; children: ReactNode }) {
+function Card({ title, health, error, wide, children }: { title: string; health: Health; error?: string; wide?: boolean; children: ReactNode }) {
   return (
-    <section className="card">
+    <section className={`card${wide ? ' wide' : ''}`}>
       <header>
         <h2>{title}</h2>
         <span className={`pill ${health}`}>{health}</span>
@@ -96,12 +97,8 @@ export function App() {
           })}
         </Card>
 
-        <Card title="ProPresenter" health={pp.health} error={pp.error}>
-          <p className="muted">{pp.presentation ?? 'No active presentation'}
-            {pp.slideIndex !== null && pp.slideCount ? ` · slide ${pp.slideIndex + 1}/${pp.slideCount}` : ''}</p>
-          <div className="slide current">{pp.currentText || '—'}</div>
-          <div className="slide next">Next: {pp.nextText || '—'}</div>
-          {pp.timers.map((t) => <p key={t.name}><strong>{t.name}:</strong> {t.time}</p>)}
+        <Card title="ProPresenter" health={pp.health} error={pp.error} wide>
+          <ProPresenterCard pp={pp} />
         </Card>
 
         <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error}>

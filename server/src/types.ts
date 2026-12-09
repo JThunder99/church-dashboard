@@ -61,7 +61,32 @@ export interface ProPresenterState {
   currentText: string | null;
   nextText: string | null;
   timers: { name: string; time: string }[];
+  /** Every slide of the active presentation, in order (thumbnails, labels, group colors). */
+  slides?: ProSlide[];
+  /** Media loaded on ProPresenter's layers (video, announcement, audio). */
+  media?: MediaPlayback[];
+  /** ProPresenter's own video countdown (time left in the playing video), e.g. "00:01:23". */
+  videoCountdown?: string | null;
   error?: string;
+}
+
+export interface ProSlide {
+  label: string;
+  text: string;
+  group: string;
+  color: string | null; // CSS color of the slide's group
+  thumb: string | null; // image URL
+}
+
+export interface MediaPlayback {
+  layer: 'presentation' | 'announcement' | 'audio';
+  name: string;
+  playing: boolean;
+  /** Seconds played and total length (null when ProPresenter doesn't say). */
+  elapsed: number | null;
+  length: number | null;
+  audioOnly: boolean;
+  thumb: string | null;
 }
 
 export interface MixerChannel {

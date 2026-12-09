@@ -1,0 +1,141 @@
+import { useEffect, useRef, useState } from 'react';
+import type { MediaPlayback, ProPresenterState, ProSlide } from '../../server/src/types';
+
+/** 83 -> "1:23", 3723 -> "1:02:03". */
+export function clock(total: number) {
+  const s = Math.max(0, Math.floor(total));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** Re-renders every `ms` while `active`. */
+function useTick(active: boolean, ms = 250) {
+  const [, set] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => set((n) => n + 1), ms);
+    return () => clearInterval(t);
+  }, [active, ms]);
+}
+
+const LAYER_NAME: Record<MediaPlayback['layer'], string> = {
+  presentation: 'Video',
+  announcement: 'Announcement',
+  audio: 'Audio',
+};
+
+/** One media item with a live countdown to its end. */
+function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
+  useTick(m.playing);
+  const since = m.playing ? (Date.now() - sampledAt) / 1000 : 0;
+  const elapsed = m.elapsed === null ? null : Math.min(m.elapsed + since, m.length ?? Infinity);
+  const remaining = m.length !== null && elapsed !== null ? Math.max(0, m.length - elapsed) : null;
+  const ending = m.playing && remaining !== null && remaining <= 10;
+  return (
+    <div className={`media ${m.playing ? 'playing' : 'paused'} ${ending ? 'ending' : ''}`}>
+      {m.thumb && <img className="media-thumb" src={m.thumb} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+      <div className="media-info">
+        <span className="media-layer">{m.playing ? '▶' : '❚❚'} {m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}</span>
+        <strong className="media-name" title={m.name}>{m.name}</strong>
+        {elapsed !== null && m.length !== null && (
+          <span className="media-sub">{clock(elapsed)} / {clock(m.length)}</span>
+        )}
+      </div>
+      {remaining !== null && (
+        <div className="media-countdown" title="Time left">
+          <span>−{clock(remaining)}</span>
+          <small>{m.playing ? 'left' : 'paused'}</small>
+        </div>
+      )}
+      {m.length !== null && elapsed !== null && (
+        <div className="media-progress"><div style={{ width: `${Math.min(100, (elapsed / m.length) * 100)}%` }} /></div>
+      )}
+    </div>
+  );
+}
+
+function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string | null; className: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [slide?.thumb]);
+  return (
+    <figure className={className}>
+      {slide?.thumb && !failed
+        ? <img src={slide.thumb} alt={text ?? ''} onError={() => setFailed(true)} />
+        : <div className="slide-text">{text || '—'}</div>}
+      {slide && (slide.group || slide.label) && (
+        <figcaption style={{ borderColor: slide.color ?? undefined }}>{slide.label || slide.group}</figcaption>
+      )}
+    </figure>
+  );
+}
+
+const SHOW_SLIDES = 'dashboard-show-slides';
+
+export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
+  // When this update arrived, so playing media can count down smoothly between updates.
+  const sampledAt = useRef(Date.now());
+  const last = useRef(pp);
+  if (last.current !== pp) { last.current = pp; sampledAt.current = Date.now(); }
+
+  const [showSlides, setShowSlides] = useState(() => {
+    try { return localStorage.getItem(SHOW_SLIDES) !== '0'; } catch { return true; }
+  });
+  const toggleSlides = () => setShowSlides((v) => {
+    try { localStorage.setItem(SHOW_SLIDES, v ? '0' : '1'); } catch { /* ignore */ }
+    return !v;
+  });
+
+  const slides = pp.slides ?? [];
+  const idx = pp.slideIndex;
+  const current = idx !== null ? slides[idx] : undefined;
+  const next = idx !== null ? slides[idx + 1] : undefined;
+  const media = pp.media ?? [];
+  const showCountdown = pp.videoCountdown && !media.some((m) => m.playing && m.length !== null);
+
+  return (
+    <>
+      <p className="muted">{pp.presentation ?? 'No active presentation'}
+        {idx !== null && pp.slideCount ? ` · slide ${idx + 1}/${pp.slideCount}` : ''}</p>
+
+      <div className="pp-now">
+        <SlideImage className="pp-slide current" slide={current} text={pp.currentText} />
+        <div className="pp-next-wrap">
+          <span className="pp-label">Next</span>
+          <SlideImage className="pp-slide next" slide={next} text={pp.nextText} />
+        </div>
+      </div>
+
+      {media.map((m) => <Media key={`${m.layer}-${m.name}`} m={m} sampledAt={sampledAt.current} />)}
+      {showCountdown && (
+        <div className="media playing">
+          <div className="media-info"><span className="media-layer">Video countdown</span></div>
+          <div className="media-countdown"><span>{pp.videoCountdown}</span></div>
+        </div>
+      )}
+
+      {pp.timers.length > 0 && (
+        <ul className="pp-timers">
+          {pp.timers.map((t) => <li key={t.name}><span>{t.name}</span><strong>{t.time}</strong></li>)}
+        </ul>
+      )}
+
+      {slides.length > 0 && (
+        <div className="pp-slides">
+          <button className="link" onClick={toggleSlides}>{showSlides ? 'Hide' : 'Show'} all slides ({slides.length})</button>
+          {showSlides && (
+            <ol className="slide-grid">
+              {slides.map((s, i) => (
+                <li key={i} className={i === idx ? 'live' : i === (idx ?? -2) + 1 ? 'upcoming' : ''}>
+                  {s.thumb ? <img src={s.thumb} alt="" loading="lazy" /> : <div className="slide-text small">{s.text || '—'}</div>}
+                  <span className="slide-tag" style={{ background: s.color ?? undefined }}>{i + 1}{s.label || s.group ? ` ${s.label || s.group}` : ''}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

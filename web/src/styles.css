@@ -97,3 +97,42 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 button.link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: .85rem; cursor: pointer; }
 button.link:disabled { opacity: .5; cursor: default; }
 .pill.pinned { margin-left: 8px; font-size: .7rem; vertical-align: 1px; }
+
+/* ProPresenter */
+@media (min-width: 760px) { .card.wide { grid-column: span 2; } }
+.pp-now { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: start; margin: 8px 0 12px; }
+.pp-label { display: block; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.pp-slide { margin: 0; position: relative; border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; border: 2px solid transparent; }
+.pp-slide.current { border-color: var(--error); }
+.pp-slide img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pp-slide figcaption { position: absolute; left: 0; bottom: 0; padding: 2px 8px; font-size: .7rem; background: rgba(0,0,0,.7); color: #fff; border-left: 4px solid var(--accent); }
+.slide-text { height: 100%; display: grid; place-items: center; padding: 8px; text-align: center; color: #fff; font-weight: 600; font-size: 1rem; white-space: pre-line; overflow: hidden; }
+.pp-slide.next .slide-text, .slide-text.small { font-size: .7rem; }
+.media { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.media-thumb { grid-row: span 2; width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #000; }
+.media-info { display: flex; flex-direction: column; min-width: 0; }
+.media-layer { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.media.playing .media-layer { color: var(--ok); }
+.media-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-sub { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.media-countdown { text-align: right; line-height: 1; }
+.media-countdown span { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 2rem; font-weight: 700; color: var(--warn); font-variant-numeric: tabular-nums; }
+.media-countdown small { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.media.paused .media-countdown span { color: var(--muted); }
+.media.ending .media-countdown span { color: var(--error); animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { opacity: .35; } }
+.media-progress { grid-column: 2 / -1; height: 4px; background: var(--card); border-radius: 2px; overflow: hidden; }
+.media-thumb + .media-info ~ .media-progress { grid-column: 2 / -1; }
+.media-progress > div { height: 100%; background: var(--warn); transition: width .25s linear; }
+.media:not(:has(.media-thumb)) .media-progress { grid-column: 1 / -1; }
+.pp-timers { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.pp-timers li { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
+.pp-timers span { font-size: .75rem; color: var(--muted); }
+.pp-timers strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.pp-slides { margin-top: 12px; }
+.slide-grid { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.slide-grid li { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; border: 2px solid transparent; }
+.slide-grid li.live { border-color: var(--error); }
+.slide-grid li.upcoming { border-color: var(--accent); }
+.slide-grid img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.slide-tag { position: absolute; left: 0; right: 0; bottom: 0; font-size: .65rem; padding: 1px 6px; color: #fff; background: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

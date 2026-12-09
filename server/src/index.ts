@@ -11,7 +11,7 @@ import { appUpdateRoutes } from './appUpdates.js';
 import type { Branding, DashboardState, PlanSelection, PlansResponse } from './types.js';
 import { fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
 import { mockPlans } from './integrations/mockData.js';
-import { fetchProPresenter } from './integrations/propresenter.js';
+import { fetchProPresenter, proPresenterRoutes } from './integrations/propresenter.js';
 import { fetchMixer } from './integrations/mixer.js';
 import { fetchMics } from './integrations/shure.js';
 import { mockState } from './integrations/mock.js';
@@ -79,6 +79,7 @@ function mimeFor(p: string) {
 
 await app.register(settingsRoutes, { onChange: () => { pcoCache = null; } });
 await app.register(appUpdateRoutes);
+await app.register(proPresenterRoutes);
 
 // Plan menu: upcoming plans from every service type, and which one (if any) was picked.
 // Anyone who can open the dashboard can change it, like switching slides; it applies to every screen.
