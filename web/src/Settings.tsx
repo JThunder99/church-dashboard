@@ -168,7 +168,7 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
             {view.secrets.pcoSource === 'settings' && <button type="button" className="danger" onClick={() => save({ pco: null })}>Disconnect</button>}
           </div>
         )}
-        <label>Service type ID <span className="muted">(optional — blank uses the first one)</span>
+        <label>Service type ID for “Next service” <span className="muted">(optional — blank uses every service type; the plan menu always lists them all)</span>
           <input value={cfg.planningCenter.serviceTypeId} inputMode="numeric" onChange={(e) => set('planningCenter', { serviceTypeId: e.target.value })} />
         </label>
       </Section>

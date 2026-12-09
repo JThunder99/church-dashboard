@@ -16,6 +16,7 @@ const env = process.env;
 const configPath = path.resolve(env.CHURCH_CONFIG ?? 'church.config.json');
 const configDir = path.dirname(configPath);
 const secretsPath = path.resolve(env.CHURCH_SECRETS ?? path.join(configDir, 'church.secrets.json'));
+const selectionPath = path.join(configDir, 'plan-selection.json');
 
 // ---------- files ----------
 
@@ -81,4 +82,26 @@ export function saveSecrets(patch: Partial<Secrets>) {
   Object.assign(secrets, patch);
   for (const k of Object.keys(secrets) as (keyof Secrets)[]) if (secrets[k] === undefined) delete secrets[k];
   writeAtomic(secretsPath, JSON.stringify(secrets, null, 2) + '\n', 0o600);
+}
+
+/** The plan picked from the dashboard's plan menu (null: show the next service automatically). */
+let planSelection: { serviceTypeId: string; planId: string } | null | undefined;
+export function getPlanSelection(): { serviceTypeId: string; planId: string } | null {
+  if (planSelection === undefined) planSelection = readPlanSelection();
+  return planSelection;
+}
+
+function readPlanSelection(): { serviceTypeId: string; planId: string } | null {
+  try {
+    if (!existsSync(selectionPath)) return null;
+    const s = JSON.parse(readFileSync(selectionPath, 'utf8'));
+    return s?.serviceTypeId && s?.planId ? { serviceTypeId: String(s.serviceTypeId), planId: String(s.planId) } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlanSelection(sel: { serviceTypeId: string; planId: string } | null) {
+  writeAtomic(selectionPath, JSON.stringify(sel) + '\n');
+  planSelection = sel;
 }

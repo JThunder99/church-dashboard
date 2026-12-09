@@ -5,11 +5,12 @@ import { createHash } from 'node:crypto';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
-import { config } from './config.js';
+import { config, getPlanSelection, savePlanSelection } from './config.js';
 import { settingsRoutes } from './settingsRoutes.js';
 import { appUpdateRoutes } from './appUpdates.js';
-import type { Branding, DashboardState } from './types.js';
-import { fetchPlanningCenter } from './integrations/planningCenter.js';
+import type { Branding, DashboardState, PlanSelection, PlansResponse } from './types.js';
+import { fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
+import { mockPlans } from './integrations/mockData.js';
 import { fetchProPresenter } from './integrations/propresenter.js';
 import { fetchMixer } from './integrations/mixer.js';
 import { fetchMics } from './integrations/shure.js';
@@ -29,7 +30,7 @@ async function refresh(): Promise<DashboardState> {
   }
   // Planning Center changes rarely and is rate-limited — poll it once a minute.
   if (!pcoCache || Date.now() - pcoCache.at > 60_000) {
-    pcoCache = { at: Date.now(), data: await fetchPlanningCenter() };
+    pcoCache = { at: Date.now(), data: await fetchPlanningCenter(getPlanSelection()) };
   }
   const [propresenter, mixer, mics] = await Promise.all([fetchProPresenter(), fetchMixer(), fetchMics()]);
   return { updatedAt: new Date().toISOString(), mock: false, webBuild, planningCenter: pcoCache.data, propresenter, mixer, mics };
@@ -37,11 +38,15 @@ async function refresh(): Promise<DashboardState> {
 
 const clients = new Set<{ send: (s: string) => void }>();
 
+async function broadcast() {
+  state = await refresh();
+  const msg = JSON.stringify(state);
+  for (const c of clients) c.send(msg);
+}
+
 async function loop() {
   try {
-    state = await refresh();
-    const msg = JSON.stringify(state);
-    for (const c of clients) c.send(msg);
+    await broadcast();
   } catch (err) {
     app.log.error(err);
   }
@@ -74,6 +79,33 @@ function mimeFor(p: string) {
 
 await app.register(settingsRoutes, { onChange: () => { pcoCache = null; } });
 await app.register(appUpdateRoutes);
+
+// Plan menu: upcoming plans from every service type, and which one (if any) was picked.
+// Anyone who can open the dashboard can change it, like switching slides; it applies to every screen.
+app.get('/api/plans', async (req): Promise<PlansResponse> => {
+  const selection = getPlanSelection();
+  if (config.mock) return { selection, options: mockPlans() };
+  try {
+    return { selection, options: await listUpcomingPlans((req.query as { fresh?: string }).fresh === '1') };
+  } catch (err) {
+    return { selection, options: [], error: String(err) };
+  }
+});
+app.put('/api/plans/selection', async (req, reply) => {
+  const body = (req.body ?? {}) as { serviceTypeId?: unknown; planId?: unknown } | null;
+  const id = (v: unknown) => (typeof v === 'string' || typeof v === 'number') && /^\d{1,20}$/.test(String(v)) ? String(v) : null;
+  let sel: PlanSelection = null;
+  if (body && (body.serviceTypeId !== undefined || body.planId !== undefined)) {
+    const serviceTypeId = id(body.serviceTypeId);
+    const planId = id(body.planId);
+    if (!serviceTypeId || !planId) return reply.code(400).send({ error: 'Pick a plan from the list' });
+    sel = { serviceTypeId, planId };
+  }
+  savePlanSelection(sel);
+  pcoCache = null;
+  await broadcast().catch((err) => app.log.error(err));
+  return { selection: sel };
+});
 
 app.get('/api/health', async () => ({ ok: true, mock: config.mock }));
 app.get('/api/state', async () => state ?? (state = await refresh()));

@@ -1,5 +1,6 @@
 import { config, pcoAuth } from '../config.js';
-import type { PlanTeam, PlanningCenterState, TeamMember } from '../types.js';
+import { choosePlan, sortPlans } from '../planChoice.js';
+import type { PlanOption, PlanSelection, PlanTeam, PlanningCenterState, TeamMember } from '../types.js';
 
 const API = 'https://api.planningcenteronline.com/services/v2';
 
@@ -157,21 +158,45 @@ async function pco(path: string): Promise<any> {
   return res.json();
 }
 
-/** Fetches the next upcoming plan (items + team) from Planning Center Services. */
-export async function fetchPlanningCenter(): Promise<PlanningCenterState> {
+const planTitle = (p: any) => p.attributes?.title || p.attributes?.series_title || p.attributes?.dates || 'Untitled plan';
+
+let upcomingCache: { at: number; options: PlanOption[] } | null = null;
+
+/**
+ * Upcoming plans from every service type (the next few of each), soonest first.
+ * Cached for 5 minutes; Planning Center rate-limits its API.
+ */
+export async function listUpcomingPlans(fresh = false): Promise<PlanOption[]> {
+  if (!fresh && upcomingCache && Date.now() - upcomingCache.at < 5 * 60_000) return upcomingCache.options;
+  const types = await pco('/service_types?per_page=100');
+  const perType = await mapLimit(types.data as any[], 4, async (t) => {
+    const plans = await pco(`/service_types/${t.id}/plans?filter=future&order=sort_date&per_page=4`).catch(() => ({ data: [] }));
+    return (plans.data as any[]).map((p): PlanOption => ({
+      serviceTypeId: String(t.id),
+      serviceTypeName: t.attributes?.name ?? 'Services',
+      planId: String(p.id),
+      title: planTitle(p),
+      date: toWallClock(p.attributes?.sort_date),
+    }));
+  });
+  const options = sortPlans(perType.flat());
+  upcomingCache = { at: Date.now(), options };
+  return options;
+}
+
+/** Fetches the plan to show (picked from the plan menu, or the next service) from Planning Center Services. */
+export async function fetchPlanningCenter(selection: PlanSelection = null): Promise<PlanningCenterState> {
   if (pcoAuth().source === 'none') {
     return { health: 'offline', planTitle: '', serviceDate: null, items: [], teams: [], error: 'Connect Planning Center in ⚙ Settings' };
   }
   try {
-    let typeId = config.planningCenter.serviceTypeId;
-    if (!typeId) {
-      const types = await pco('/service_types?per_page=1');
-      typeId = types.data?.[0]?.id;
-      if (!typeId) throw new Error('No service types found');
+    const options = await listUpcomingPlans();
+    const { plan: chosen, pinned } = choosePlan(options, selection, config.planningCenter.serviceTypeId);
+    if (!chosen) {
+      return { health: 'warn', planTitle: 'No upcoming plan', serviceDate: null, items: [], teams: [] };
     }
-    const plans = await pco(`/service_types/${typeId}/plans?filter=future&order=sort_date&per_page=1`);
-    const plan = plans.data?.[0];
-    if (!plan) return { health: 'warn', planTitle: 'No upcoming plan', serviceDate: null, items: [], teams: [] };
+    const typeId = chosen.serviceTypeId;
+    const plan = (await pco(`/service_types/${typeId}/plans/${chosen.planId}`)).data;
 
     const [items, members, teams, planTimes, needed] = await Promise.all([
       pco(`/service_types/${typeId}/plans/${plan.id}/items?per_page=100`),
@@ -198,7 +223,10 @@ export async function fetchPlanningCenter(): Promise<PlanningCenterState> {
 
     return {
       health: 'ok',
-      planTitle: plan.attributes.title || plan.attributes.series_title || plan.attributes.dates,
+      planId: chosen.planId,
+      serviceTypeName: chosen.serviceTypeName,
+      pinned,
+      planTitle: planTitle(plan),
       // Planning Center's sort_date is the church's local time with a misleading 'Z'; keep it as wall-clock time.
       serviceDate: toWallClock(plan.attributes.sort_date),
       items: items.data.map((i: any) => ({

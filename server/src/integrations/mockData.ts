@@ -1,5 +1,6 @@
 import type { ChurchConfig } from '../configSchema.js';
-import type { DashboardState } from '../types.js';
+import type { DashboardState, PlanOption, PlanSelection, PlanTeam } from '../types.js';
+import { choosePlan } from '../planChoice.js';
 
 const plan = ['Welcome', 'Song: Great Is Thy Faithfulness', 'Song: Build My Life', 'Announcements', 'Message', 'Song: Doxology', 'Benediction'];
 const lyrics = ['Great is Thy faithfulness', 'O God my Father', 'There is no shadow of turning with Thee', 'Thou changest not', 'Thy compassions they fail not'];
@@ -8,14 +9,44 @@ const lyrics = ['Great is Thy faithfulness', 'O God my Father', 'There is no sha
  * Fake data for development away from the church network. Channel and mic names come from
  * church.config.json when present, so a workbench config previews that church's real layout.
  */
-function nextSundayAt930(): string {
+/** Next given weekday (0 = Sunday) at a wall-clock time, today included, e.g. "2026-12-09T19:00:00". */
+function next(weekday: number, time: string, weeksLater = 0): string {
   const d = new Date();
-  d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
+  d.setDate(d.getDate() + ((weekday - d.getDay() + 7) % 7) + 7 * weeksLater);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T09:30:00`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${time}:00`;
 }
 
-export function buildMockState(config: ChurchConfig, tick: number): Omit<DashboardState, 'updatedAt' | 'mock'> {
+/** Sample upcoming plans from two service types, soonest first. */
+export function mockPlans(): PlanOption[] {
+  return [
+    { serviceTypeId: '1', serviceTypeName: 'Sunday Morning', planId: '101', title: 'Sunday Morning (sample plan)', date: next(0, '09:30') },
+    { serviceTypeId: '2', serviceTypeName: 'Wednesday Night', planId: '201', title: 'Wednesday Night (sample plan)', date: next(3, '19:00') },
+    { serviceTypeId: '1', serviceTypeName: 'Sunday Morning', planId: '102', title: 'Sunday Morning (sample plan)', date: next(0, '09:30', 1) },
+    { serviceTypeId: '2', serviceTypeName: 'Wednesday Night', planId: '202', title: 'Wednesday Night (sample plan)', date: next(3, '19:00', 1) },
+  ].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const wednesdayTeams: PlanTeam[] = [
+  {
+    name: 'Worship',
+    time: null,
+    members: [
+      { name: 'Sam Lee', position: 'Worship Leader', status: 'C' },
+      { name: 'Drew Hayes', position: 'Acoustic Guitar', status: 'U' },
+    ],
+  },
+  {
+    name: 'Production',
+    time: null,
+    members: [
+      { name: 'Taylor Quinn', position: 'Sound', status: 'C' },
+      { name: 'Riley Brooks', position: 'ProPresenter', status: 'C' },
+    ],
+  },
+];
+
+export function buildMockState(config: ChurchConfig, tick: number, selection: PlanSelection = null): Omit<DashboardState, 'updatedAt' | 'mock'> {
   const wave = (i: number) => Math.max(0, Math.min(1, 0.5 + 0.4 * Math.sin(tick / 3 + i)));
   const slide = tick % lyrics.length;
 
@@ -27,13 +58,9 @@ export function buildMockState(config: ChurchConfig, tick: number): Omit<Dashboa
     : [{ name: 'Pastor HH', receiver: 'mock' }, { name: 'Worship Leader', receiver: 'mock' }, { name: 'Lapel', receiver: 'mock' }, { name: 'Choir Overhead', receiver: '' }];
   const sq = config.mixer.type === 'sq';
 
-  return {
-    planningCenter: {
-      health: 'ok',
-      planTitle: 'Sunday Morning (sample plan)',
-      serviceDate: nextSundayAt930(),
-      items: [{ title: 'Pre-Service', length: 0, type: 'header' as const }, ...plan.map((title) => ({ title, length: 300, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))],
-      teams: [
+  const { plan: chosen, pinned } = choosePlan(mockPlans(), selection, config.planningCenter.serviceTypeId);
+  const wednesday = chosen?.serviceTypeId === '2';
+  const sundayTeams: PlanTeam[] = [
         {
           name: 'Worship',
           time: '9:30 AM',
@@ -71,7 +98,20 @@ export function buildMockState(config: ChurchConfig, tick: number): Omit<Dashboa
             { name: 'Casey Morgan', position: 'ProPresenter', status: 'D', replaced: true },
           ],
         },
-      ],
+  ];
+
+  return {
+    planningCenter: {
+      health: 'ok',
+      planId: chosen?.planId,
+      serviceTypeName: chosen?.serviceTypeName,
+      pinned,
+      planTitle: chosen?.title ?? 'No upcoming plan',
+      serviceDate: chosen?.date ?? null,
+      items: wednesday
+        ? ['Welcome', 'Song: Build My Life', 'Bible Study', 'Prayer'].map((title) => ({ title, length: 600, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))
+        : [{ title: 'Pre-Service', length: 0, type: 'header' as const }, ...plan.map((title) => ({ title, length: 300, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))],
+      teams: wednesday ? wednesdayTeams : sundayTeams,
     },
     propresenter: {
       health: 'ok',

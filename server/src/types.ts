@@ -28,6 +28,28 @@ export interface PlanningCenterState {
   items: ServicePlanItem[];
   /** People scheduled on this plan, grouped by service time, then team (in the church's team order). */
   teams: PlanTeam[];
+  /** The plan shown, and whether someone picked it from the plan menu (otherwise the next service). */
+  planId?: string;
+  serviceTypeName?: string;
+  pinned?: boolean;
+  error?: string;
+}
+
+/** An upcoming plan the dashboard can show, offered in the plan menu. */
+export interface PlanOption {
+  serviceTypeId: string;
+  serviceTypeName: string;
+  planId: string;
+  title: string;
+  date: string | null; // local wall-clock time, like PlanningCenterState.serviceDate
+}
+
+/** A plan picked from the plan menu; null means automatic (the next service). */
+export type PlanSelection = { serviceTypeId: string; planId: string } | null;
+
+export interface PlansResponse {
+  selection: PlanSelection;
+  options: PlanOption[];
   error?: string;
 }
 

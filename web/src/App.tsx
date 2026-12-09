@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Settings } from './Settings';
+import { PlanPicker } from './PlanPicker';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
@@ -55,8 +56,14 @@ export function App() {
       </div>
       <div className="grid">
         <Card title="Service Plan" health={pco.health} error={pco.error}>
+          <PlanPicker pco={pco} />
           <h3>{pco.planTitle}</h3>
-          {pco.serviceDate && <p className="muted">{formatServiceDate(pco.serviceDate)}</p>}
+          {pco.serviceDate && (
+            <p className="muted">
+              {pco.serviceTypeName ? `${pco.serviceTypeName} · ` : ''}{formatServiceDate(pco.serviceDate)}
+              {pco.pinned && <span className="pill warn pinned">picked</span>}
+            </p>
+          )}
           <ol className="plan">
             {pco.items.map((i, n) => (i.type === 'header'
               ? <li key={n} className="plan-header">{i.title}</li>
