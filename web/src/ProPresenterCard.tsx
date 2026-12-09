@@ -32,14 +32,16 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
   const since = m.playing ? (Date.now() - sampledAt) / 1000 : 0;
   const elapsed = m.elapsed === null ? null : Math.min(m.elapsed + since, m.length ?? Infinity);
   const remaining = m.length !== null && elapsed !== null ? Math.max(0, m.length - elapsed) : null;
+  // No running time: a still image (or ProPresenter didn't say), not something to count down.
+  const still = m.length === null && !m.audioOnly && /\.(png|jpe?g|gif|heic|tiff?|bmp|webp|psd)$/i.test(m.name);
   // A looping video's end isn't the end, so it doesn't get the red last-10-seconds warning.
   const ending = m.playing && !m.loops && remaining !== null && remaining <= 10;
   return (
-    <div className={`media ${m.playing ? 'playing' : 'paused'} ${ending ? 'ending' : ''} ${m.loops ? 'looping' : ''}`}>
+    <div className={`media ${still ? 'still' : m.playing ? 'playing' : 'paused'} ${ending ? 'ending' : ''} ${m.loops ? 'looping' : ''}`}>
       {m.thumb && <img className="media-thumb" src={m.thumb} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
       <div className="media-info">
         <span className="media-layer">
-          {m.playing ? '▶' : '❚❚'} {m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}
+          {still ? '■' : m.playing ? '▶' : '❚❚'} {still ? 'Image' : m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}
           {m.loops && <span className="loop-tag" title="Restarts from the beginning when it ends">↻ Loop</span>}
         </span>
         <strong className="media-name" title={m.name}>{m.name}</strong>
@@ -114,7 +116,9 @@ export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
   const media = pp.media ?? [];
   // A video played from the media bin (no slide presentation): show it as the live picture.
   const liveVideo = media.find((m) => m.layer === 'presentation' && !m.audioOnly);
-  const showCountdown = pp.videoCountdown && !media.some((m) => m.playing && m.length !== null);
+  // ProPresenter reports 00:00:00 when no video is playing: only show a running countdown.
+  const showCountdown = !!pp.videoCountdown && /[1-9]/.test(pp.videoCountdown)
+    && !media.some((m) => m.playing && m.length !== null);
 
   return (
     <>

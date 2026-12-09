@@ -105,9 +105,9 @@ export function App() {
           <table>
             <tbody>
               {mixer.channels.map((c) => (
-                <tr key={c.channel} className={c.muted ? 'muted-row' : ''}>
+                <tr key={c.channel} className={c.muted ? 'ch-muted' : ''}>
                   <td>{c.channel}</td><td>{c.name}</td><td className="w"><Meter value={c.level ?? c.fader} /></td>
-                  <td>{c.muted ? 'MUTE' : `${Math.round(c.fader * 100)}%`}</td>
+                  <td>{c.muted ? <span className="mute-badge">MUTE</span> : `${Math.round(c.fader * 100)}%`}</td>
                 </tr>
               ))}
             </tbody>

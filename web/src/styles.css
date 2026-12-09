@@ -139,3 +139,12 @@ button.link:disabled { opacity: .5; cursor: default; }
 .loop-tag { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: rgba(79, 140, 255, .18); color: var(--accent); letter-spacing: .04em; }
 .media.looping .media-countdown span { color: var(--accent); }
 .media.looping .media-progress > div { background: var(--accent); }
+
+/* muted mixer channels: red and flashing so they can't be missed */
+tr.ch-muted td { background: rgba(224, 80, 74, .16); color: #ff8a84; animation: mute-flash 1s ease-in-out infinite alternate; }
+tr.ch-muted td:first-child { box-shadow: inset 4px 0 0 var(--error); }
+tr.ch-muted .meter > div { background: var(--error); opacity: .45; }
+.mute-badge { display: inline-block; padding: 1px 8px; border-radius: 4px; background: var(--error); color: #fff; font-weight: 700; font-size: .75rem; letter-spacing: .06em; }
+@keyframes mute-flash { from { background-color: rgba(224, 80, 74, .30); } to { background-color: rgba(224, 80, 74, .06); } }
+@media (prefers-reduced-motion: reduce) { tr.ch-muted td { animation: none; } }
+.media.still .media-layer { color: var(--muted); }
