@@ -86,6 +86,8 @@ export interface MediaPlayback {
   elapsed: number | null;
   length: number | null;
   audioOnly: boolean;
+  /** Seen restarting from the beginning on its own (ProPresenter doesn't say whether media loops). */
+  loops?: boolean;
   thumb: string | null;
 }
 

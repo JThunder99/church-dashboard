@@ -32,12 +32,16 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
   const since = m.playing ? (Date.now() - sampledAt) / 1000 : 0;
   const elapsed = m.elapsed === null ? null : Math.min(m.elapsed + since, m.length ?? Infinity);
   const remaining = m.length !== null && elapsed !== null ? Math.max(0, m.length - elapsed) : null;
-  const ending = m.playing && remaining !== null && remaining <= 10;
+  // A looping video's end isn't the end, so it doesn't get the red last-10-seconds warning.
+  const ending = m.playing && !m.loops && remaining !== null && remaining <= 10;
   return (
-    <div className={`media ${m.playing ? 'playing' : 'paused'} ${ending ? 'ending' : ''}`}>
+    <div className={`media ${m.playing ? 'playing' : 'paused'} ${ending ? 'ending' : ''} ${m.loops ? 'looping' : ''}`}>
       {m.thumb && <img className="media-thumb" src={m.thumb} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
       <div className="media-info">
-        <span className="media-layer">{m.playing ? '▶' : '❚❚'} {m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}</span>
+        <span className="media-layer">
+          {m.playing ? '▶' : '❚❚'} {m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}
+          {m.loops && <span className="loop-tag" title="Restarts from the beginning when it ends">↻ Loop</span>}
+        </span>
         <strong className="media-name" title={m.name}>{m.name}</strong>
         {elapsed !== null && m.length !== null && (
           <span className="media-sub">{clock(elapsed)} / {clock(m.length)}</span>
@@ -46,7 +50,7 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
       {remaining !== null && (
         <div className="media-countdown" title="Time left">
           <span>−{clock(remaining)}</span>
-          <small>{m.playing ? 'left' : 'paused'}</small>
+          <small>{!m.playing ? 'paused' : m.loops ? 'until restart' : 'left'}</small>
         </div>
       )}
       {m.length !== null && elapsed !== null && (

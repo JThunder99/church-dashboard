@@ -97,8 +97,11 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
     ]);
     const { slides } = presentationSlides(active);
     const media = LAYERS
-      .map((l, i) => mediaFor(l, transport[i * 2], transport[i * 2 + 1]))
-      .filter((m): m is MediaPlayback => m !== null);
+      .map((l, i) => {
+        const m = mediaFor(l, transport[i * 2], transport[i * 2 + 1]);
+        return m && loops.observe(`${l}:${transport[i * 2]?.uuid ?? m.name}`, m);
+      })
+      .filter((m): m is MediaPlayback => !!m);
     return {
       health: 'ok',
       presentation: active?.presentation?.id?.name ?? null,
@@ -135,6 +138,31 @@ export function describe(err: unknown, host: string, port: number): string {
   }
   return e?.message ?? String(err);
 }
+
+/**
+ * ProPresenter's API doesn't say whether media is set to loop, so watch for it: media that was
+ * playing near its end and is now playing near its start, without stopping, looped.
+ */
+export class LoopWatcher {
+  private last = new Map<string, { elapsed: number; playing: boolean }>();
+  private looping = new Set<string>();
+
+  /** Updates what was seen and marks media known to loop. `key` identifies the media item. */
+  observe(key: string, m: MediaPlayback): MediaPlayback {
+    const prev = this.last.get(key);
+    if (prev && m.playing && prev.playing && m.elapsed !== null && m.length) {
+      const nearEnd = m.length - prev.elapsed <= Math.min(5, m.length / 2);
+      const nearStart = m.elapsed <= Math.min(5, m.length / 2) && m.elapsed < prev.elapsed;
+      if (nearEnd && nearStart) this.looping.add(key);
+    }
+    if (m.elapsed !== null) this.last.set(key, { elapsed: m.elapsed, playing: m.playing });
+    if (this.last.size > 200) this.last.delete(this.last.keys().next().value!);
+    if (this.looping.size > 200) this.looping.delete(this.looping.values().next().value!);
+    return this.looping.has(key) ? { ...m, loops: true } : m;
+  }
+}
+
+const loops = new LoopWatcher();
 
 /**
  * Slide and media thumbnails, fetched from ProPresenter so screens on other devices don't need

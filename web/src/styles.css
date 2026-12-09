@@ -136,3 +136,6 @@ button.link:disabled { opacity: .5; cursor: default; }
 .slide-grid li.upcoming { border-color: var(--accent); }
 .slide-grid img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .slide-tag { position: absolute; left: 0; right: 0; bottom: 0; font-size: .65rem; padding: 1px 6px; color: #fff; background: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loop-tag { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: rgba(79, 140, 255, .18); color: var(--accent); letter-spacing: .04em; }
+.media.looping .media-countdown span { color: var(--accent); }
+.media.looping .media-progress > div { background: var(--accent); }

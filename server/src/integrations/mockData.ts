@@ -142,6 +142,15 @@ export function buildMockState(config: ChurchConfig, tick: number, selection: Pl
       })),
       // The announcement video loops every 90 seconds and pauses for 5.
       media: [{
+        layer: 'presentation',
+        name: 'Dynamic Gradients (sample background)',
+        playing: true,
+        elapsed: tick % 20,
+        length: 20,
+        audioOnly: false,
+        loops: true,
+        thumb: slideImage('', '#0b3d6b'),
+      }, {
         layer: 'announcement',
         name: 'Announcements (sample video)',
         playing: tick % 95 < 90,
