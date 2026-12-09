@@ -1,6 +1,6 @@
 import { config, pcoAuth } from '../config.js';
 import { choosePlan, sortPlans } from '../planChoice.js';
-import type { PlanOption, PlanSelection, PlanTeam, PlanningCenterState, TeamMember } from '../types.js';
+import type { PlanLive, PlanOption, PlanSelection, PlanTeam, PlanningCenterState, ServicePlanItem, TeamMember } from '../types.js';
 
 const API = 'https://api.planningcenteronline.com/services/v2';
 
@@ -10,7 +10,7 @@ export function toWallClock(sortDate: string | null | undefined): string | null 
   return m ? m[1] : null;
 }
 
-export interface ServiceTime { id: string; label: string; startsAt: string }
+export interface ServiceTime { id: string; label: string; startsAt: string; /** local wall-clock */ start: string }
 
 type Status = TeamMember['status'];
 
@@ -38,10 +38,16 @@ export function serviceTimes(planTimes: any[], planSortDate?: string | null): Se
   const want = toWallClock(planSortDate);
   const useWall = !!(want && times.length && local(times[0].attributes.starts_at) !== wall(want)
     && wall(times[0].attributes.starts_at) === wall(want));
+  const p = (n: number) => String(n).padStart(2, '0');
+  const localWall = (iso: string) => {
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
   return times.map((t: any) => ({
     id: String(t.id),
     label: t.attributes.name?.trim() || (useWall ? wall : local)(t.attributes.starts_at),
     startsAt: t.attributes.starts_at,
+    start: useWall ? toWallClock(t.attributes.starts_at)! : localWall(t.attributes.starts_at),
   }));
 }
 
@@ -184,6 +190,70 @@ export async function listUpcomingPlans(fresh = false): Promise<PlanOption[]> {
   return options;
 }
 
+/** Plan items with their key, arrangement, tempo and notes (from `include=item_notes,arrangement`). */
+export function planItems(items: any[], included: any[]): ServicePlanItem[] {
+  const byKey = new Map(included.map((r: any) => [`${r.type}:${r.id}`, r]));
+  const rel = (i: any, name: string) => {
+    const d = i.relationships?.[name]?.data;
+    return Array.isArray(d) ? d.map((x: any) => byKey.get(`${x.type}:${x.id}`)).filter(Boolean)
+      : d ? byKey.get(`${d.type}:${d.id}`) : undefined;
+  };
+  // Notes may also arrive without the item linking to them: match on the note's own item link.
+  const notesFor = (i: any): any[] => {
+    const linked = rel(i, 'item_notes');
+    if (Array.isArray(linked) && linked.length) return linked;
+    return included.filter((r: any) => r.type === 'ItemNote' && String(r.relationships?.item?.data?.id) === String(i.id));
+  };
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return items.map((i: any) => {
+    const a = i.attributes ?? {};
+    const arr = rel(i, 'arrangement')?.attributes;
+    return {
+      id: String(i.id),
+      title: a.title ?? '',
+      length: a.length ?? 0,
+      type: a.item_type ?? 'item',
+      key: text(a.key_name),
+      arrangement: text(arr?.name),
+      bpm: typeof arr?.bpm === 'number' && arr.bpm > 0 ? Math.round(arr.bpm) : null,
+      meter: text(arr?.meter),
+      description: text(a.description),
+      position: text(a.service_position),
+      notes: notesFor(i)
+        .map((n: any) => ({ category: String(n.attributes?.category_name ?? 'Note'), content: String(n.attributes?.content ?? '').trim() }))
+        .filter((n) => n.content),
+    };
+  });
+}
+
+/** Services LIVE for a plan: which item is running now and when it started (null if not live). */
+export async function fetchLive(serviceTypeId: string, planId: string): Promise<PlanLive | null> {
+  if (pcoAuth().source === 'none') return null;
+  const r = await pco(`/service_types/${serviceTypeId}/plans/${planId}/live?include=current_item_time,next_item_time`).catch(() => null);
+  return parseLive(r);
+}
+
+export function parseLive(r: any): PlanLive | null {
+  const live = Array.isArray(r?.data) ? r.data[0] : r?.data;
+  if (!live) return null;
+  const inc: any[] = r.included ?? [];
+  const find = (name: string) => {
+    const d = live.relationships?.[name]?.data;
+    return d ? inc.find((x) => x.type === d.type && String(x.id) === String(d.id)) : undefined;
+  };
+  // Live has no relationship links in the docs' example, so fall back to the included ItemTimes in order.
+  const times = inc.filter((x) => x.type === 'ItemTime');
+  const current = find('current_item_time') ?? times[0];
+  const next = find('next_item_time') ?? (times.length > 1 ? times[1] : undefined);
+  const itemOf = (t: any) => (t?.relationships?.item?.data?.id ? String(t.relationships.item.data.id) : null);
+  if (!current) return null;
+  return {
+    currentItemId: itemOf(current),
+    nextItemId: itemOf(next),
+    startedAt: current.attributes?.live_start_at ?? null,
+  };
+}
+
 /** Fetches the plan to show (picked from the plan menu, or the next service) from Planning Center Services. */
 export async function fetchPlanningCenter(selection: PlanSelection = null): Promise<PlanningCenterState> {
   if (pcoAuth().source === 'none') {
@@ -199,7 +269,7 @@ export async function fetchPlanningCenter(selection: PlanSelection = null): Prom
     const plan = (await pco(`/service_types/${typeId}/plans/${chosen.planId}`)).data;
 
     const [items, members, teams, planTimes, needed] = await Promise.all([
-      pco(`/service_types/${typeId}/plans/${plan.id}/items?per_page=100`),
+      pco(`/service_types/${typeId}/plans/${plan.id}/items?per_page=100&include=item_notes,arrangement`),
       pco(`/service_types/${typeId}/plans/${plan.id}/team_members?per_page=100&include=team,declined_plan_times`),
       pco(`/service_types/${typeId}/teams?per_page=100`).catch(() => ({ data: [] })),
       pco(`/service_types/${typeId}/plans/${plan.id}/plan_times?per_page=100`).catch(() => ({ data: [] })),
@@ -229,11 +299,9 @@ export async function fetchPlanningCenter(selection: PlanSelection = null): Prom
       planTitle: planTitle(plan),
       // Planning Center's sort_date is the church's local time with a misleading 'Z'; keep it as wall-clock time.
       serviceDate: toWallClock(plan.attributes.sort_date),
-      items: items.data.map((i: any) => ({
-        title: i.attributes.title,
-        length: i.attributes.length ?? 0,
-        type: i.attributes.item_type,
-      })),
+      items: planItems(items.data, items.included ?? []),
+      serviceStarts: times.map((t) => ({ label: t.label, start: t.start })),
+      serviceTypeId: typeId,
       // Team order comes from the service type's team list; names are also included with the members.
       teams: groupByTeam(members.data, [...teams.data, ...(members.included ?? []).filter((r: any) => r.type === 'Team')], times, perTime, needed.data),
     };

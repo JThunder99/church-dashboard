@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Settings } from './Settings';
 import { PlanPicker } from './PlanPicker';
+import { PlanItems } from './PlanItems';
 import { ProPresenterCard } from './ProPresenterCard';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
@@ -65,11 +66,7 @@ export function App() {
               {pco.pinned && <span className="pill warn pinned">picked</span>}
             </p>
           )}
-          <ol className="plan">
-            {pco.items.map((i, n) => (i.type === 'header'
-              ? <li key={n} className="plan-header">{i.title}</li>
-              : <li key={n}>{i.title}</li>))}
-          </ol>
+          <PlanItems pco={pco} />
           {pco.teams.map((team, g) => {
             const counted = team.members.filter((m) => !m.replaced);
             const confirmed = counted.filter((m) => m.status === 'C').length;

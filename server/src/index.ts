@@ -9,7 +9,7 @@ import { config, getPlanSelection, savePlanSelection } from './config.js';
 import { settingsRoutes } from './settingsRoutes.js';
 import { appUpdateRoutes } from './appUpdates.js';
 import type { Branding, DashboardState, PlanSelection, PlansResponse } from './types.js';
-import { fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
+import { fetchLive, fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
 import { mockPlans } from './integrations/mockData.js';
 import { fetchProPresenter, proPresenterRoutes } from './integrations/propresenter.js';
 import { fetchMixer } from './integrations/mixer.js';
@@ -23,6 +23,7 @@ let state: DashboardState | null = null;
 /** Fingerprint of the web app's index.html; open pages reload when it changes (after an update). */
 let webBuild = '';
 let pcoCache: { at: number; data: DashboardState['planningCenter'] } | null = null;
+let liveCache: { at: number; key: string; data: DashboardState['planningCenter']['live'] } | null = null;
 
 async function refresh(): Promise<DashboardState> {
   if (config.mock) {
@@ -32,8 +33,15 @@ async function refresh(): Promise<DashboardState> {
   if (!pcoCache || Date.now() - pcoCache.at > 60_000) {
     pcoCache = { at: Date.now(), data: await fetchPlanningCenter(getPlanSelection()) };
   }
+  // Services LIVE moves item by item during the service: check it every 10 seconds.
+  const pc = pcoCache.data;
+  const liveKey = pc.serviceTypeId && pc.planId ? `${pc.serviceTypeId}:${pc.planId}` : '';
+  if (liveKey && (!liveCache || liveCache.key !== liveKey || Date.now() - liveCache.at > 10_000)) {
+    liveCache = { at: Date.now(), key: liveKey, data: await fetchLive(pc.serviceTypeId!, pc.planId!).catch(() => null) };
+  }
+  const planningCenter = liveKey && liveCache?.key === liveKey ? { ...pc, live: liveCache.data } : pc;
   const [propresenter, mixer, mics] = await Promise.all([fetchProPresenter(), fetchMixer(), fetchMics()]);
-  return { updatedAt: new Date().toISOString(), mock: false, webBuild, planningCenter: pcoCache.data, propresenter, mixer, mics };
+  return { updatedAt: new Date().toISOString(), mock: false, webBuild, planningCenter, propresenter, mixer, mics };
 }
 
 const clients = new Set<{ send: (s: string) => void }>();

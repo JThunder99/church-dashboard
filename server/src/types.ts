@@ -1,9 +1,27 @@
 export type Health = 'ok' | 'warn' | 'error' | 'offline';
 
 export interface ServicePlanItem {
+  id?: string;
   title: string;
   length: number; // seconds
   type: 'song' | 'item' | 'header' | 'media';
+  /** Song key (e.g. "G"), arrangement and tempo, when Planning Center has them. */
+  key?: string | null;
+  arrangement?: string | null;
+  bpm?: number | null;
+  meter?: string | null;
+  description?: string | null;
+  /** 'pre' | 'during' | 'post' service. */
+  position?: string | null;
+  notes?: { category: string; content: string }[];
+}
+
+/** Services LIVE: the item being run now, and when it started. */
+export interface PlanLive {
+  currentItemId: string | null;
+  nextItemId: string | null;
+  /** ISO time the current item went live (from Planning Center's clock). */
+  startedAt: string | null;
 }
 
 export interface TeamMember {
@@ -28,8 +46,12 @@ export interface PlanningCenterState {
   items: ServicePlanItem[];
   /** People scheduled on this plan, grouped by service time, then team (in the church's team order). */
   teams: PlanTeam[];
+  /** Start of each service time, local wall-clock (e.g. 2026-12-09T18:30:00), soonest first. */
+  serviceStarts?: { label: string; start: string }[];
+  live?: PlanLive | null;
   /** The plan shown, and whether someone picked it from the plan menu (otherwise the next service). */
   planId?: string;
+  serviceTypeId?: string;
   serviceTypeName?: string;
   pinned?: boolean;
   error?: string;

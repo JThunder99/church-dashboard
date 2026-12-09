@@ -1,8 +1,19 @@
 import type { ChurchConfig } from '../configSchema.js';
-import type { DashboardState, PlanOption, PlanSelection, PlanTeam } from '../types.js';
+import type { DashboardState, PlanOption, PlanSelection, PlanTeam, ServicePlanItem } from '../types.js';
 import { choosePlan } from '../planChoice.js';
 
-const plan = ['Welcome', 'Song: Great Is Thy Faithfulness', 'Song: Build My Life', 'Announcements', 'Message', 'Song: Doxology', 'Benediction'];
+const sundayItems: ServicePlanItem[] = [
+  { id: 'h1', title: 'Pre-Service', length: 0, type: 'header' },
+  { id: 'i1', title: 'Countdown Video', length: 300, type: 'media', position: 'pre', notes: [{ category: 'Video', content: 'Start at 9:25, audio from ProPresenter' }] },
+  { id: 'h2', title: 'Worship', length: 0, type: 'header' },
+  { id: 'i2', title: 'Great Is Thy Faithfulness', length: 270, type: 'song', key: 'D', arrangement: 'Hymn', bpm: 72, meter: '3/4', notes: [{ category: 'Audio', content: 'Acoustic intro, full band at verse 2' }] },
+  { id: 'i3', title: 'Build My Life', length: 330, type: 'song', key: 'G', arrangement: 'Default', bpm: 70, meter: '4/4', notes: [{ category: 'Lighting', content: 'Haze on, warm wash for bridge' }] },
+  { id: 'i4', title: 'Welcome & Announcements', length: 240, type: 'item', description: 'Pastor Johnny', notes: [{ category: 'Audio', content: 'Pastor HH mic' }] },
+  { id: 'h3', title: 'Message', length: 0, type: 'header' },
+  { id: 'i5', title: 'Message', length: 2100, type: 'item', description: 'Philippians 4', notes: [{ category: 'Video', content: 'Sermon notes slides in ProPresenter' }] },
+  { id: 'i6', title: 'Doxology', length: 150, type: 'song', key: 'G', bpm: 80, meter: '4/4' },
+  { id: 'i7', title: 'Benediction', length: 60, type: 'item' },
+];
 const lyrics = ['Great is Thy faithfulness', 'O God my Father', 'There is no shadow of turning with Thee', 'Thou changest not', 'Thy compassions they fail not'];
 
 /**
@@ -125,8 +136,20 @@ export function buildMockState(config: ChurchConfig, tick: number, selection: Pl
       planTitle: chosen?.title ?? 'No upcoming plan',
       serviceDate: chosen?.date ?? null,
       items: wednesday
-        ? ['Welcome', 'Song: Build My Life', 'Bible Study', 'Prayer'].map((title) => ({ title, length: 600, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))
-        : [{ title: 'Pre-Service', length: 0, type: 'header' as const }, ...plan.map((title) => ({ title, length: 300, type: title.startsWith('Song') ? 'song' as const : 'item' as const }))],
+        ? [
+          { id: 'w1', title: 'Welcome', length: 300, type: 'item' as const },
+          { id: 'w2', title: 'Build My Life', length: 330, type: 'song' as const, key: 'A', bpm: 70, meter: '4/4' },
+          { id: 'w3', title: 'Bible Study', length: 1800, type: 'item' as const, notes: [{ category: 'Audio', content: 'Lapel mic' }] },
+          { id: 'w4', title: 'Prayer', length: 600, type: 'item' as const },
+        ]
+        : sundayItems,
+      serviceStarts: chosen?.date ? [{ label: wednesday ? '7:00 PM' : '9:30 AM', start: chosen.date }] : [],
+      // Services LIVE: walk through the songs, a minute each, so the demo shows a live item.
+      live: wednesday ? null : (() => {
+        const order = ['i2', 'i3', 'i4', 'i5'];
+        const n = Math.floor(tick / 60) % order.length;
+        return { currentItemId: order[n], nextItemId: order[(n + 1) % order.length], startedAt: new Date(Date.now() - (tick % 60) * 1000).toISOString() };
+      })(),
       teams: wednesday ? wednesdayTeams : sundayTeams,
     },
     propresenter: {
