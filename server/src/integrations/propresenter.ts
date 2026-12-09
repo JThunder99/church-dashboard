@@ -46,13 +46,27 @@ export function presentationSlides(active: any): { uuid: string | null; slides: 
 }
 
 /** What ProPresenter has loaded on a transport layer, from /transport/{layer}/current and /time. */
-export function mediaFor(layer: MediaPlayback['layer'], current: any, time: unknown): MediaPlayback | null {
+/** "Announcements 8.9.26.mp4" and "announcements 8.9.26" are the same media item. */
+const sameMedia = (a: unknown, b: unknown) => {
+  const norm = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/\.(mp4|m4v|mov|avi|mkv|webm|mpe?g|wmv|mp3|m4a|wav|aiff?|aac|flac|png|jpe?g|gif|heic|tiff?)$/, '');
+  return !!norm(a) && norm(a) === norm(b);
+};
+
+/**
+ * What ProPresenter has loaded on a transport layer, from /transport/{layer}/current and /time.
+ * `activeMedia` is the active media-bin item (/media/playlist/active): its id is the one media
+ * pictures need, which playback status doesn't always give.
+ */
+export function mediaFor(layer: MediaPlayback['layer'], current: any, time: unknown, activeMedia?: any): MediaPlayback | null {
   if (!current || typeof current !== 'object') return null;
   const name = String(current.name ?? '').trim();
   if (!name && !current.uuid) return null;
   const length = seconds(current.length ?? current.duration);
   const elapsed = seconds(time);
-  const uuid = typeof current.uuid === 'string' && current.uuid ? current.uuid : null;
+  const binItem = activeMedia?.item;
+  const uuid = binItem?.uuid && sameMedia(binItem.name, name)
+    ? String(binItem.uuid)
+    : typeof current.uuid === 'string' && current.uuid ? current.uuid : null;
   return {
     layer,
     name: name || 'Untitled media',
@@ -87,18 +101,19 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
   };
   try {
     const optional = (p: string) => get(p).catch(() => null);
-    const [slide, active, timers, idx, countdown, ...transport] = await Promise.all([
+    const [slide, active, timers, idx, countdown, activeMedia, ...transport] = await Promise.all([
       get('/status/slide'),
       optional('/presentation/active'),
       optional('/timers/current'),
       optional('/presentation/slide_index'),
       optional('/timer/video_countdown'),
+      optional('/media/playlist/active'),
       ...LAYERS.flatMap((l) => [optional(`/transport/${l}/current`), optional(`/transport/${l}/time`)]),
     ]);
     const { slides } = presentationSlides(active);
     const media = LAYERS
       .map((l, i) => {
-        const m = mediaFor(l, transport[i * 2], transport[i * 2 + 1]);
+        const m = mediaFor(l, transport[i * 2], transport[i * 2 + 1], activeMedia);
         return m && loops.observe(`${l}:${transport[i * 2]?.uuid ?? m.name}`, m);
       })
       .filter((m): m is MediaPlayback => !!m);

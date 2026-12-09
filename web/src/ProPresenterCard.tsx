@@ -75,6 +75,19 @@ function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string
   );
 }
 
+function MediaImage({ m }: { m: MediaPlayback }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [m.thumb]);
+  return (
+    <figure className="pp-slide current">
+      {m.thumb && !failed
+        ? <img src={m.thumb} alt={m.name} onError={() => setFailed(true)} />
+        : <div className="slide-text">▶ {m.name}</div>}
+      <figcaption>{m.playing ? '▶' : '❚❚'} {m.name}</figcaption>
+    </figure>
+  );
+}
+
 const SHOW_SLIDES = 'dashboard-show-slides';
 
 /** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
@@ -99,6 +112,8 @@ export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
   const current = idx !== null ? slides[idx] : undefined;
   const next = idx !== null ? slides[idx + 1] : undefined;
   const media = pp.media ?? [];
+  // A video played from the media bin (no slide presentation): show it as the live picture.
+  const liveVideo = media.find((m) => m.layer === 'presentation' && !m.audioOnly);
   const showCountdown = pp.videoCountdown && !media.some((m) => m.playing && m.length !== null);
 
   return (
@@ -107,7 +122,9 @@ export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
         {idx !== null && pp.slideCount ? ` · slide ${idx + 1}/${pp.slideCount}` : ''}</p>
 
       <div className="pp-now">
-        <SlideImage className="pp-slide current" slide={current} text={pp.currentText} />
+        {!current && liveVideo
+          ? <MediaImage m={liveVideo} />
+          : <SlideImage className="pp-slide current" slide={current} text={pp.currentText} />}
         <div className="pp-next-wrap">
           <span className="pp-label">Next</span>
           <SlideImage className="pp-slide next" slide={next} text={pp.nextText} />
