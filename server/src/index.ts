@@ -12,7 +12,7 @@ import type { Branding, DashboardState, PlanSelection, PlansResponse } from './t
 import { fetchLive, fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
 import { mockPlans } from './integrations/mockData.js';
 import { fetchProPresenter, proPresenterRoutes } from './integrations/propresenter.js';
-import { fetchMixer } from './integrations/mixer.js';
+import { fetchMixer, onMixerChange } from './integrations/mixer.js';
 import { fetchMics } from './integrations/shure.js';
 import { mockState } from './integrations/mock.js';
 
@@ -51,6 +51,16 @@ async function broadcast() {
   const msg = JSON.stringify(state);
   for (const c of clients) c.send(msg);
 }
+
+// A mute or fader change on the console: push it to screens now rather than at the next poll.
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+onMixerChange(() => {
+  if (pushTimer) return;
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    broadcast().catch((err) => app.log.error(err));
+  }, 100);
+});
 
 async function loop() {
   try {

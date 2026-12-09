@@ -170,3 +170,11 @@ tr.ch-muted .meter > div { background: var(--error); opacity: .45; }
 .item-notes li { padding: 0; }
 .item-notes li::before { content: none; }
 .item-notes b { color: var(--text); font-weight: 600; margin-right: 4px; }
+
+/* mixer: main mix muted, output mutes, scene */
+.alarm { margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; background: var(--error); color: #fff; font-weight: 800; letter-spacing: .08em; text-align: center; font-size: 1.1rem; animation: alarm-flash 1s steps(2, start) infinite; }
+@keyframes alarm-flash { to { background: #8f2f2b; } }
+@media (prefers-reduced-motion: reduce) { .alarm { animation: none; } }
+.mixer-status { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.scene-tag { font-size: .75rem; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); }
+.outputs-muted { font-size: .75rem; color: #ff8a84; align-self: center; }

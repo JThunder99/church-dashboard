@@ -125,6 +125,12 @@ export interface MixerState {
   health: Health;
   model: string | null;
   channels: MixerChannel[];
+  /** Main mix muted: the dashboard shows a full-width warning. */
+  mainMuted?: boolean;
+  /** Output buses (monitor mixes, groups) and whether each is muted. */
+  outputs?: { name: string; muted: boolean }[];
+  /** Last scene recalled on the console, if it announced one. */
+  scene?: number | null;
   error?: string;
 }
 

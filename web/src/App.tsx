@@ -56,6 +56,9 @@ export function App() {
         )}
         {gear}
       </div>
+      {mixer.health === 'ok' && mixer.mainMuted && (
+        <div className="alarm" role="alert">MAIN LR IS MUTED</div>
+      )}
       <div className="grid">
         <Card title="Service Plan" health={pco.health} error={pco.error}>
           <PlanPicker pco={pco} />
@@ -99,6 +102,15 @@ export function App() {
         </Card>
 
         <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error}>
+          {(mixer.scene || mixer.mainMuted || mixer.outputs?.some((o) => o.muted)) && (
+            <div className="mixer-status">
+              {mixer.scene ? <span className="scene-tag">Scene {mixer.scene}</span> : null}
+              {mixer.mainMuted && <span className="mute-badge">MAIN LR MUTED</span>}
+              {mixer.outputs?.some((o) => o.muted) && (
+                <span className="outputs-muted">Muted outputs: {mixer.outputs.filter((o) => o.muted).map((o) => o.name).join(', ')}</span>
+              )}
+            </div>
+          )}
           <table>
             <tbody>
               {mixer.channels.map((c) => (

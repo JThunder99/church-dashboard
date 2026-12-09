@@ -1,6 +1,9 @@
 import { config } from '../config.js';
 import type { MixerState } from '../types.js';
-import { fetchSQ } from './sq.js';
+import { fetchSQ, onSqChange } from './sq.js';
+
+/** Called when the mixer reports a change by itself (SQ only), so screens update right away. */
+export const onMixerChange = onSqChange;
 import { fetchX32 } from './x32.js';
 
 /** Picks the mixer driver from church.config.json (mixer.type). */
