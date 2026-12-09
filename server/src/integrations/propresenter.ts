@@ -186,7 +186,10 @@ export async function proPresenterRoutes(app: FastifyInstance) {
   app.get('/api/propresenter/thumbnail/:uuid/:index', async (req, reply) => {
     const { uuid, index } = req.params as { uuid: string; index: string };
     if (!okId(uuid) || !/^\d{1,4}$/.test(index)) return reply.code(400).send();
-    return image(`/presentation/${uuid}/thumbnail/${index}?quality=480`, reply);
+    // PNG keeps transparent slides (lyrics over a background video) transparent instead of a
+    // checkerboard. Small pictures for the slide grid, larger for the live slide.
+    const size = (req.query as { size?: string }).size === 'small' ? 240 : 640;
+    return image(`/presentation/${uuid}/thumbnail/${index}?quality=${size}&thumbnail_type=png`, reply);
   });
   app.get('/api/propresenter/media-thumbnail/:uuid', async (req, reply) => {
     const { uuid } = req.params as { uuid: string };

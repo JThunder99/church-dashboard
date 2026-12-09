@@ -77,6 +77,9 @@ function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string
 
 const SHOW_SLIDES = 'dashboard-show-slides';
 
+/** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
+const small = (url: string) => (url.startsWith('/api/') ? `${url}${url.includes('?') ? '&' : '?'}size=small` : url);
+
 export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
   // When this update arrived, so playing media can count down smoothly between updates.
   const sampledAt = useRef(Date.now());
@@ -132,7 +135,7 @@ export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
             <ol className="slide-grid">
               {slides.map((s, i) => (
                 <li key={i} className={i === idx ? 'live' : i === (idx ?? -2) + 1 ? 'upcoming' : ''}>
-                  {s.thumb ? <img src={s.thumb} alt="" loading="lazy" /> : <div className="slide-text small">{s.text || '—'}</div>}
+                  {s.thumb ? <img src={small(s.thumb)} alt="" loading="lazy" /> : <div className="slide-text small">{s.text || '—'}</div>}
                   <span className="slide-tag" style={{ background: s.color ?? undefined }}>{i + 1}{s.label || s.group ? ` ${s.label || s.group}` : ''}</span>
                 </li>
               ))}
