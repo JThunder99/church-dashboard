@@ -119,6 +119,25 @@ export interface MixerChannel {
   fader: number; // 0..1
   muted: boolean;
   level: number | null; // 0..1 meter, null = console doesn't expose metering
+  /** Fader in dB (-999 = fully down), when the console's scale is known. */
+  db?: number | null;
+}
+
+/** A level the dashboard shows: a DCA, a monitor mix's send or master. */
+export interface MixerLevel {
+  number: number;
+  name: string;
+  fader: number; // 0..1
+  db: number | null;
+  muted: boolean;
+}
+
+/** A monitor mix (SQ aux): its master and each shown channel's send into it. */
+export interface MonitorMix {
+  number: number;
+  name: string;
+  master: MixerLevel;
+  sends: MixerLevel[]; // number = input channel
 }
 
 export interface MixerState {
@@ -131,6 +150,11 @@ export interface MixerState {
   outputs?: { name: string; muted: boolean }[];
   /** Last scene recalled on the console, if it announced one. */
   scene?: number | null;
+  /** DCAs chosen in Settings, and any muted DCA or active mute group (they silence channels). */
+  dcas?: MixerLevel[];
+  mutedDcas?: string[];
+  activeMuteGroups?: string[];
+  mixes?: MonitorMix[];
   error?: string;
 }
 

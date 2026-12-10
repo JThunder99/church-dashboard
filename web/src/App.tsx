@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Settings } from './Settings';
 import { PlanPicker } from './PlanPicker';
 import { PlanItems } from './PlanItems';
+import { MixerCard } from './MixerCard';
 import { ProPresenterCard } from './ProPresenterCard';
 import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
@@ -102,25 +103,7 @@ export function App() {
         </Card>
 
         <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error}>
-          {(mixer.scene || mixer.mainMuted || mixer.outputs?.some((o) => o.muted)) && (
-            <div className="mixer-status">
-              {mixer.scene ? <span className="scene-tag">Scene {mixer.scene}</span> : null}
-              {mixer.mainMuted && <span className="mute-badge">MAIN LR MUTED</span>}
-              {mixer.outputs?.some((o) => o.muted) && (
-                <span className="outputs-muted">Muted outputs: {mixer.outputs.filter((o) => o.muted).map((o) => o.name).join(', ')}</span>
-              )}
-            </div>
-          )}
-          <table>
-            <tbody>
-              {mixer.channels.map((c) => (
-                <tr key={c.channel} className={c.muted ? 'ch-muted' : ''}>
-                  <td>{c.channel}</td><td>{c.name}</td><td className="w"><Meter value={c.level ?? c.fader} /></td>
-                  <td>{c.muted ? <span className="mute-badge">MUTE</span> : `${Math.round(c.fader * 100)}%`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <MixerCard mixer={mixer} />
         </Card>
 
         <Card title="Wireless Mics" health={mics.health} error={mics.error}>

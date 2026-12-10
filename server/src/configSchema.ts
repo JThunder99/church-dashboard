@@ -12,6 +12,12 @@ export interface ChurchConfig {
     port: number | null; // null = driver default
     midiChannel: number; // SQ only, 1-16
     channels: { channel: number; name: string }[]; // which channels to show, and their labels
+    /** SQ only: the console's NRPN Fader Law (Utility > General > MIDI), for showing dB. */
+    faderLaw: 'linear' | 'audio';
+    /** SQ only: DCAs (1-8) and monitor mixes (Aux 1-12) to show, and mute group (1-8) names. */
+    dcas: { number: number; name: string }[];
+    auxes: { number: number; name: string }[];
+    muteGroups: { number: number; name: string }[];
   };
   /** Mics with a receiver are polled over the network; mics without one are listed as not monitored. */
   mics: { name: string; receiver: string; channel: number | null }[];
@@ -21,11 +27,20 @@ export const defaults: ChurchConfig = {
   church: { name: 'Church Dashboard', shortName: 'Production', logo: '', accentColor: '#4f8cff', timezone: '' },
   planningCenter: { serviceTypeId: '' },
   propresenter: { host: '', port: 50001 },
-  mixer: { type: 'none', host: '', port: null, midiChannel: 1, channels: [] },
+  mixer: { type: 'none', host: '', port: null, midiChannel: 1, channels: [], faderLaw: 'linear', dcas: [], auxes: [], muteGroups: [] },
   mics: [],
 };
 
 // ---------- validation ----------
+
+/** [{ number, name }] with numbers 1..max, each number once, in number order. */
+function numbered(v: unknown, max: number): { number: number; name: string }[] {
+  const seen = new Set<number>();
+  return arr(v)
+    .map((x) => ({ number: int(obj(x).number, 1, max), name: str(obj(x).name, 40) }))
+    .filter((x): x is { number: number; name: string } => x.number !== null && !seen.has(x.number) && !!seen.add(x.number))
+    .sort((a, b) => a.number - b.number);
+}
 
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const int = (v: unknown, min: number, max: number): number | null => {
@@ -64,6 +79,10 @@ export function sanitizeConfig(input: unknown): ChurchConfig {
         .map((ch) => ({ channel: int(obj(ch).channel, 1, 128), name: str(obj(ch).name, 40) }))
         .filter((ch): ch is { channel: number; name: string } => ch.channel !== null)
         .slice(0, 128),
+      faderLaw: str(mx.faderLaw) === 'audio' ? 'audio' : 'linear',
+      dcas: numbered(mx.dcas, 8),
+      auxes: numbered(mx.auxes, 12),
+      muteGroups: numbered(mx.muteGroups, 8),
     },
     mics: arr(raw.mics)
       .map((m) => {

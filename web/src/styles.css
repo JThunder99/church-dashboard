@@ -178,3 +178,16 @@ tr.ch-muted .meter > div { background: var(--error); opacity: .45; }
 .mixer-status { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .scene-tag { font-size: .75rem; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); }
 .outputs-muted { font-size: .75rem; color: #ff8a84; align-self: center; }
+
+/* mixer: dB, monitor-mix tabs, DCAs */
+td.db { text-align: right; font-variant-numeric: tabular-nums; }
+.mute-badge.flash { animation: badge-flash 1s steps(2, start) infinite; }
+@keyframes badge-flash { to { background: #8f2f2b; } }
+@media (prefers-reduced-motion: reduce) { .mute-badge.flash { animation: none; } }
+.mix-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.mix-tabs button { font: inherit; font-size: .8rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; }
+.mix-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mix-tabs button.muted { border-color: var(--error); color: #ff8a84; }
+.mix-tabs button.on.muted { background: var(--error); color: #fff; }
+.mixer-sub { margin: 14px 0 4px; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.numbered-names h4 { margin: 16px 0 2px; font-size: .85rem; }

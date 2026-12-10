@@ -213,6 +213,20 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
           </table>
           <button type="button" onClick={() => set('mixer', { channels: [...channels, { channel: (channels.at(-1)?.channel ?? 0) + 1, name: '' }] })}>+ Add channel</button>
         </>}
+        {cfg.mixer.type === 'sq' && <>
+          <label>Fader law <span className="muted">(must match the SQ: Utility → General → MIDI → NRPN Fader Law)</span>
+            <select value={cfg.mixer.faderLaw} onChange={(e) => set('mixer', { faderLaw: e.target.value as 'linear' | 'audio' })}>
+              <option value="linear">Linear Taper (SQ default)</option>
+              <option value="audio">Audio Taper</option>
+            </select>
+          </label>
+          <NumberedNames title="DCAs to show" unit="DCA" max={8} items={cfg.mixer.dcas} onChange={(dcas) => set('mixer', { dcas })}
+            hint="A muted DCA always shows a warning, listed here or not." />
+          <NumberedNames title="Monitor mixes to show" unit="Aux" max={12} items={cfg.mixer.auxes} onChange={(auxes) => set('mixer', { auxes })}
+            hint="Each gets a tab in the Mixer card with every channel's send level, e.g. Aux 3 “Shanna IEM”." />
+          <NumberedNames title="Mute group names" unit="Mute group" max={8} items={cfg.mixer.muteGroups} onChange={(muteGroups) => set('mixer', { muteGroups })}
+            hint="Optional. Any mute group that's on shows a warning." />
+        </>}
       </Section>
 
       <Section title="Wireless mics" hint="Add every mic. Fill in the receiver IP for networked Shure receivers (ULX-D, QLX-D, Axient); leave it blank for mics that aren't on the network.">
@@ -314,5 +328,36 @@ function Updates({ appInfo, onError }: { appInfo: AppInfoHook; onError: (e: unkn
         </div>
       )}
     </Section>
+  );
+}
+
+/** Edits a list of numbered things (DCA 1-8, Aux 1-12) with a name for each. */
+function NumberedNames({ title, unit, max, items, onChange, hint }: {
+  title: string; unit: string; max: number; hint: string;
+  items: { number: number; name: string }[];
+  onChange: (items: { number: number; name: string }[]) => void;
+}) {
+  const free = Array.from({ length: max }, (_, i) => i + 1).find((n) => !items.some((x) => x.number === n));
+  return (
+    <div className="numbered-names">
+      <h4>{title}</h4>
+      <p className="hint">{hint}</p>
+      {items.length > 0 && (
+        <table className="edit-table">
+          <thead><tr><th>{unit}</th><th>Name</th><th /></tr></thead>
+          <tbody>
+            {items.map((it, i) => (
+              <tr key={i}>
+                <td><input type="number" min={1} max={max} value={it.number}
+                  onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, number: Number(e.target.value) } : x)))} /></td>
+                <td><input value={it.name} onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></td>
+                <td><button type="button" className="icon" aria-label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))}>✕</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {free && <button type="button" onClick={() => onChange([...items, { number: free, name: '' }])}>+ Add {unit}</button>}
+    </div>
   );
 }

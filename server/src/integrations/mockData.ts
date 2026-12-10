@@ -188,7 +188,24 @@ export function buildMockState(config: ChurchConfig, tick: number, selection: Pl
       health: 'ok',
       model: sq ? 'Allen & Heath SQ (mock)' : 'X32 (mock)',
       channels: channels.map(({ channel, name }, i) => ({
-        channel, name, fader: 0.6 + (i % 3) * 0.1, muted: i === 3, level: sq ? null : i === 3 ? 0 : wave(i),
+        channel, name, fader: 0.6 + (i % 3) * 0.1, muted: i === 3, level: sq ? null : i === 3 ? 0 : wave(i), db: [-12, -5.5, 0][i % 3],
+      })),
+      scene: 4,
+      dcas: [
+        { number: 1, name: 'Band', fader: 0.93, db: 0, muted: false },
+        { number: 2, name: 'Vocals', fader: 0.9, db: -2.5, muted: false },
+        { number: 3, name: 'Pastor', fader: 0.93, db: 0, muted: false },
+      ],
+      // Every 40 seconds, mute group 1 turns on for 8 seconds to show the warning.
+      mutedDcas: [],
+      activeMuteGroups: tick % 40 < 8 ? ['Mute group 1 Band'] : [],
+      mixes: [3, 4].map((aux) => ({
+        number: aux,
+        name: aux === 3 ? 'Shanna IEM' : 'Drums IEM',
+        master: { number: aux, name: aux === 3 ? 'Shanna IEM' : 'Drums IEM', fader: 0.9, db: -2, muted: false },
+        sends: channels.map(({ channel, name }, i) => ({
+          number: channel, name, fader: 0.5 + ((i + aux) % 4) * 0.12, db: [-20, -10, -4, 0][(i + aux) % 4], muted: i === 3,
+        })),
       })),
     },
     mics: {
