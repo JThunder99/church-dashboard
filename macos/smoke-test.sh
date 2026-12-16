@@ -4,6 +4,7 @@
 #   2. the app launches from ~/Applications and runs the server
 #   3. an in-app update (started through the dashboard API) replaces and relaunches the app
 #   4. quitting the app stops the server
+#   5. display mode on a display-only Mac shows another Mac's dashboard and runs no server
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="build/macos/Church Dashboard.app"
@@ -21,9 +22,13 @@ on_error() {
   [[ -f ~/Library/Application\ Support/"Church Dashboard"/updates/status.json ]] && { echo "--- updater status"; cat ~/Library/Application\ Support/"Church Dashboard"/updates/status.json; }
   ls -la "$HOME/Applications" || true
 }
+REMOTE_PID=""
 cleanup() {
   [[ -n "$FEED_PID" ]] && kill "$FEED_PID" 2>/dev/null || true
+  [[ -n "$REMOTE_PID" ]] && kill "$REMOTE_PID" 2>/dev/null || true
   defaults delete "$BUNDLE_ID" UpdateFeedBase 2>/dev/null || true
+  defaults delete "$BUNDLE_ID" DisplayURL 2>/dev/null || true
+  defaults delete "$BUNDLE_ID" DisplayMode 2>/dev/null || true
   rm -rf "$TMP"
 }
 trap 'on_error $?' ERR
@@ -121,5 +126,28 @@ echo "==> Quitting the app stops the server"
 osascript -e 'quit app "Church Dashboard"'
 for _ in $(seq 1 10); do pgrep -f church-dashboard-server >/dev/null || break; sleep 1; done
 if pgrep -f church-dashboard-server >/dev/null; then echo "Server still running after quit"; exit 1; fi
+
+STEP="display mode"
+echo "==> Display-only Mac: shows another Mac's dashboard full screen, runs no server"
+# Stand-in for the booth Mac: the bundled server on another port.
+if [[ "$(uname -m)" == arm64 ]]; then ARCH=arm64; else ARCH=x64; fi
+mkdir -p "$TMP/booth"
+MOCK_DEVICES=1 PORT=3100 CHURCH_CONFIG="$TMP/booth/church.config.json" WEB_DIST="$INSTALLED/Contents/Resources/web" \
+  "$INSTALLED/Contents/Resources/server/church-dashboard-server-$ARCH" >"$TMP/booth-server.log" 2>&1 &
+REMOTE_PID=$!
+wait_for http://127.0.0.1:3100/api/health 30
+defaults write "$BUNDLE_ID" DisplayURL "127.0.0.1:3100"
+defaults write "$BUNDLE_ID" DisplayMode -bool true
+APP_LOG=~/Library/Logs/"Church Dashboard"/server.log
+open "$INSTALLED"
+for _ in $(seq 1 40); do grep -q "Display mode: dashboard loaded" "$APP_LOG" && break; sleep 1; done
+grep -q "Display mode: dashboard loaded" "$APP_LOG"
+grep -q "Display only: showing http://127.0.0.1:3100/" "$APP_LOG"
+test "$(pgrep -f church-dashboard-server | wc -l | tr -d ' ')" = 1   # only the stand-in booth server
+mkdir -p build/macos/screenshots
+screencapture -x build/macos/screenshots/display-mode.png || echo "    (no screenshot: screen capture not allowed here)"
+echo "    dashboard loaded full screen from the other Mac; no local server"
+osascript -e 'quit app "Church Dashboard"'
+kill "$REMOTE_PID" 2>/dev/null || true; REMOTE_PID=""
 rm -rf "$INSTALLED"
 echo "==> All smoke tests passed"

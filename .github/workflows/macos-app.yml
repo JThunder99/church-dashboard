@@ -70,6 +70,14 @@ jobs:
           path: build/macos/*.dmg
           retention-days: 30
 
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: display-mode-screenshot
+          path: build/macos/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Publish testing build (develop)
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         env:

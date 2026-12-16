@@ -67,6 +67,9 @@ opens the dashboard in your browser, and updates itself (Stable or Testing chann
 bar or ⚙ Settings. Full steps, including the one-time macOS security
 prompt: [docs/install-mac.md](docs/install-mac.md).
 
+For a TV in a green room or lobby, a second Mac (e.g. a Mac mini) can show the booth Mac's
+dashboard full screen, starting up and logging in by itself: [docs/display-mac.md](docs/display-mac.md).
+
 The app is built by GitHub Actions on a real Mac (`.github/workflows/macos-app.yml`): every push to
 `main`/`develop` produces a test build (under the workflow run's *Artifacts*); each `develop` push also
 replaces the rolling **testing** prerelease that Testing-channel Macs update from; and pushing a tag

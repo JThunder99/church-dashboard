@@ -211,21 +211,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let loginItem = NSMenuItem(title: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "")
     private let awakeItem = NSMenuItem(title: "Keep Mac Awake", action: #selector(toggleAwake), keyEquivalent: "")
     private let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(updateClicked), keyEquivalent: "u")
+    private let displayItem = NSMenuItem(title: "Show Dashboard Full Screen", action: #selector(toggleDisplay), keyEquivalent: "f")
+    private let displaySourceLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private var zoomItems: [NSMenuItem] = []
+    private var serverItems: [NSMenuItem] = []
     private let stableItem = NSMenuItem(title: "Stable", action: #selector(chooseChannel(_:)), keyEquivalent: "")
     private let testingItem = NSMenuItem(title: "Testing (develop builds)", action: #selector(chooseChannel(_:)), keyEquivalent: "")
 
     private var localURL: URL { URL(string: "http://localhost:\(server.port)/")! }
+
+    /// Display mode: the dashboard this Mac shows full screen. A set address means another Mac's
+    /// dashboard, and then this Mac runs no server of its own (it's only a display).
+    private lazy var display = DisplayController(url: displayURL, zoom: CGFloat(defaults.double(forKey: "DisplayZoom")))
+    private var remoteAddress: URL? { Self.normalizedAddress(defaults.string(forKey: "DisplayURL") ?? "") }
+    private var displayOnly: Bool { remoteAddress != nil }
+    private var displayURL: URL { remoteAddress ?? localURL }
+
+    /// "192.168.1.20" -> http://192.168.1.20:3000/ ; "" -> nil (this Mac).
+    static func normalizedAddress(_ raw: String) -> URL? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return nil }
+        if !text.contains("://") { text = "http://" + text }
+        guard var parts = URLComponents(string: text), let host = parts.host, !host.isEmpty else { return nil }
+        if parts.port == nil && parts.scheme == "http" { parts.port = 3000 }
+        if parts.path.isEmpty { parts.path = "/" }
+        return parts.url
+    }
     private var networkURL: String? { lanAddress().map { "http://\($0):\(server.port)/" } }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if isRunningFromDiskImage() { return }
 
-        defaults.register(defaults: ["KeepAwake": true])
+        defaults.register(defaults: ["KeepAwake": true, "DisplayZoom": 1.0])
         buildMenu()
         sleepBlocker.set(defaults.bool(forKey: "KeepAwake"))
 
         server.onChange = { [weak self] in self?.refresh() }
-        server.start()
+        if displayOnly {
+            server.log("Display only: showing \(displayURL.absoluteString); no server on this Mac")
+        } else {
+            server.start()
+        }
+
+        display.log = { [weak self] in self?.server.log($0) }
+        display.onExit = { [weak self] in
+            self?.defaults.set(false, forKey: "DisplayMode")
+            self?.refresh()
+        }
+        if defaults.bool(forKey: "DisplayMode") {
+            // The display page waits and retries until the dashboard answers.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.display.show(); self?.refresh() }
+        }
 
         updater.log = { [weak self] in self?.server.log($0) }
         updater.onChange = { [weak self] in self?.refresh() }
@@ -237,11 +273,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !defaults.bool(forKey: "HasLaunchedBefore") {
             defaults.set(true, forKey: "HasLaunchedBefore")
             setLoginItem(true)
-            waitUntilHealthy(attempts: 40) { [weak self] in self?.openDashboard() }
+            if !defaults.bool(forKey: "DisplayMode") {
+                waitUntilHealthy(attempts: 40) { [weak self] in self?.openDashboard() }
+            }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        display.hide()
         server.stopAndWait()
         sleepBlocker.set(false)
     }
@@ -277,7 +316,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Open Dashboard", #selector(openDashboard), "o"))
         addressLine.isEnabled = false
         menu.addItem(addressLine)
-        menu.addItem(item("Copy Address for Other Devices", #selector(copyAddress), "c"))
+        let copyItem = item("Copy Address for Other Devices", #selector(copyAddress), "c")
+        menu.addItem(copyItem)
+        menu.addItem(.separator())
+
+        displayItem.target = self
+        menu.addItem(displayItem)
+        let displayMenu = NSMenu()
+        displayMenu.autoenablesItems = false
+        displaySourceLine.isEnabled = false
+        displayMenu.addItem(displaySourceLine)
+        displayMenu.addItem(item("Show Dashboard From…", #selector(chooseDisplaySource), ""))
+        let zoomMenu = NSMenu()
+        for percent in [100, 125, 150, 175, 200] {
+            let z = item("\(percent)%", #selector(chooseZoom(_:)), "")
+            z.tag = percent
+            zoomMenu.addItem(z)
+            zoomItems.append(z)
+        }
+        let zoomItem = NSMenuItem(title: "Text Size", action: nil, keyEquivalent: "")
+        zoomItem.submenu = zoomMenu
+        displayMenu.addItem(zoomItem)
+        displayMenu.addItem(.separator())
+        displayMenu.addItem(item("Set Up This Mac for Unattended Use…", #selector(setUpUnattended), ""))
+        displayMenu.addItem(.separator())
+        let escHint = NSMenuItem(title: "Press Esc to leave full screen", action: nil, keyEquivalent: "")
+        escHint.isEnabled = false
+        displayMenu.addItem(escHint)
+        let displayOptions = NSMenuItem(title: "Display Options", action: nil, keyEquivalent: "")
+        displayOptions.submenu = displayMenu
+        menu.addItem(displayOptions)
         menu.addItem(.separator())
 
         loginItem.target = self
@@ -299,7 +367,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(channelItem)
         menu.addItem(.separator())
 
-        menu.addItem(item("Restart Server", #selector(restartServer), "r"))
+        let restartItem = item("Restart Server", #selector(restartServer), "r")
+        menu.addItem(restartItem)
+        serverItems = [restartItem]
         menu.addItem(item("Show Logs", #selector(showLogs), "l"))
         menu.addItem(item("Open Settings Folder", #selector(openSupportFolder), ""))
         menu.addItem(.separator())
@@ -322,12 +392,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refresh() {
-        if !server.isRunning {
-            statusLine.title = "○ Server stopped. Restarting…"
+        if let remote = remoteAddress {
+            let host = remote.host ?? remote.absoluteString
+            statusLine.title = healthy ? "● Showing the dashboard from \(host)" : "◐ Waiting for the dashboard at \(host)…"
+            addressLine.title = "Display only: no server on this Mac"
         } else {
-            statusLine.title = healthy ? "● Running on port \(server.port)" : "◐ Starting…"
+            if !server.isRunning {
+                statusLine.title = "○ Server stopped. Restarting…"
+            } else {
+                statusLine.title = healthy ? "● Running on port \(server.port)" : "◐ Starting…"
+            }
+            addressLine.title = networkURL.map { "Other devices: \($0)" } ?? "Not connected to a network"
         }
-        addressLine.title = networkURL.map { "Other devices: \($0)" } ?? "Not connected to a network"
+        for i in serverItems { i.isEnabled = !displayOnly }
+        displayItem.state = display.isShowing ? .on : .off
+        displaySourceLine.title = "Shows: " + (remoteAddress?.absoluteString ?? "this Mac's dashboard")
+        let zoom = Int((defaults.double(forKey: "DisplayZoom") * 100).rounded())
+        for z in zoomItems { z.state = z.tag == zoom ? .on : .off }
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         awakeItem.state = sleepBlocker.active ? .on : .off
 
@@ -346,7 +427,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: health
 
     private func checkHealth(_ done: ((Bool) -> Void)? = nil) {
-        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/api/health")!)
+        let healthURL = remoteAddress.flatMap { URL(string: "api/health", relativeTo: $0) }
+            ?? URL(string: "http://127.0.0.1:\(server.port)/api/health")!
+        var req = URLRequest(url: healthURL)
         req.timeoutInterval = 2
         URLSession.shared.dataTask(with: req) { [weak self] _, response, _ in
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
@@ -370,13 +453,83 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: actions
 
     @objc private func openDashboard() {
-        NSWorkspace.shared.open(localURL)
+        NSWorkspace.shared.open(displayURL)
+    }
+
+    // MARK: display mode
+
+    @objc private func toggleDisplay() {
+        let on = !display.isShowing
+        defaults.set(on, forKey: "DisplayMode")
+        if on { display.show() } else { display.hide() }
+        refresh()
+    }
+
+    @objc private func chooseDisplaySource() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Which dashboard should this Mac show?"
+        a.informativeText = "Leave this blank to show this Mac's own dashboard.\n\nFor a display Mac (green room, lobby), enter the address of the Mac that runs the dashboard, shown in its menu under “Other devices”. This Mac then runs no server of its own."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "e.g. 192.168.1.20 or http://booth-mac.local:3000"
+        field.stringValue = remoteAddress?.absoluteString ?? ""
+        a.accessoryView = field
+        a.addButton(withTitle: "Save")
+        a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = field
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty && Self.normalizedAddress(text) == nil {
+            alert("That address doesn't look right", "Enter an address like 192.168.1.20 or http://booth-mac.local:3000.")
+            return
+        }
+        defaults.set(text, forKey: "DisplayURL")
+        healthy = false
+        if displayOnly {
+            server.stopAndWait()
+            server.log("Display only: showing \(displayURL.absoluteString); server stopped")
+        } else {
+            server.start()
+        }
+        display.url = displayURL
+        checkHealth()
+        refresh()
+    }
+
+    @objc private func chooseZoom(_ sender: NSMenuItem) {
+        let zoom = Double(sender.tag) / 100
+        defaults.set(zoom, forKey: "DisplayZoom")
+        display.zoom = CGFloat(zoom)
+        refresh()
+    }
+
+    @objc private func setUpUnattended() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Set up this Mac to run unattended?"
+        a.informativeText = "This changes macOS settings so a display Mac keeps running on its own:\n\n• Never sleep, and never turn the display off\n• Start up again by itself after a power cut\n• Screen saver off\n\nmacOS asks for an administrator password."
+        a.addButton(withTitle: "Set Up")
+        a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        if let error = UnattendedSetup.run(log: { [weak self] in self?.server.log($0) }) {
+            alert("Couldn't change the settings", error)
+            return
+        }
+        let done = NSAlert()
+        done.messageText = "Almost done: two settings only you can change"
+        done.informativeText = "1. Automatic login: in System Settings → Users & Groups, set “Automatically log in as” to this user. (If it's greyed out, turn off FileVault first in Privacy & Security.)\n\n2. Screen lock: in System Settings → Lock Screen, set “Require password after screen saver begins or display is turned off” to Never.\n\nThen turn on Show Dashboard Full Screen and Start at Login in this menu."
+        done.addButton(withTitle: "Open Users & Groups")
+        done.addButton(withTitle: "Done")
+        if done.runModal() == .alertFirstButtonReturn,
+           let url = URL(string: "x-apple.systempreferences:com.apple.Users-Groups-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func copyAddress() {
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(networkURL ?? localURL.absoluteString, forType: .string)
+        pb.setString(remoteAddress?.absoluteString ?? networkURL ?? localURL.absoluteString, forType: .string)
     }
 
     @objc private func toggleLogin() {

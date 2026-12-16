@@ -26,6 +26,8 @@ when the Mac logs in.
 | Open Dashboard | Opens the dashboard in your browser |
 | Other devices: http://… | The address to open on iPads, phones and other computers on the same network |
 | Copy Address for Other Devices | Copies that address |
+| Show Dashboard Full Screen | Shows the dashboard full screen on this Mac, also after every restart (Esc leaves). For a TV in a green room or lobby: see [display Mac](display-mac.md) |
+| Display Options | Which dashboard to show (this Mac's, or the booth Mac's on a display-only Mac), text size, and unattended setup |
 | Start at Login | Starts the dashboard automatically when this Mac logs in (on by default) |
 | Keep Mac Awake | Stops the Mac from sleeping while the dashboard runs; the screen can still turn off (on by default) |
 | Check for Updates… / Install Update… | Checks for a new version, or installs one that's ready |

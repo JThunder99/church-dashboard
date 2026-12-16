@@ -28,7 +28,7 @@ bun build server/src/index.ts --compile --minify --target=bun-darwin-arm64 --out
 bun build server/src/index.ts --compile --minify --target=bun-darwin-x64-baseline --outfile "$APP/Contents/Resources/server/church-dashboard-server-x64"
 
 echo "==> Menu-bar app (universal)"
-SWIFT_SOURCES=(macos/App/main.swift macos/App/Updater.swift)
+SWIFT_SOURCES=(macos/App/main.swift macos/App/Updater.swift macos/App/Display.swift)
 swiftc -O -target arm64-apple-macos13  -o "$OUT/app-arm64" "${SWIFT_SOURCES[@]}"
 swiftc -O -target x86_64-apple-macos13 -o "$OUT/app-x64"   "${SWIFT_SOURCES[@]}"
 lipo -create -output "$APP/Contents/MacOS/Church Dashboard" "$OUT/app-arm64" "$OUT/app-x64"
