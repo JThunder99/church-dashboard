@@ -95,7 +95,7 @@ const SHOW_SLIDES = 'dashboard-show-slides';
 /** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
 const small = (url: string) => (url.startsWith('/api/') ? `${url}${url.includes('?') ? '&' : '?'}size=small` : url);
 
-export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
+export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv?: boolean }) {
   // When this update arrived, so playing media can count down smoothly between updates.
   const sampledAt = useRef(Date.now());
   const last = useRef(pp);
@@ -149,7 +149,8 @@ export function ProPresenterCard({ pp }: { pp: ProPresenterState }) {
         </ul>
       )}
 
-      {slides.length > 0 && (
+      {/* The slide grid is for operators; a TV shows the live and next slides only. */}
+      {slides.length > 0 && !tv && (
         <div className="pp-slides">
           <button className="link" onClick={toggleSlides}>{showSlides ? 'Hide' : 'Show'} all slides ({slides.length})</button>
           {showSlides && (

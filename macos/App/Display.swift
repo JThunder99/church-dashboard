@@ -144,10 +144,19 @@ final class DisplayController: NSObject, WKNavigationDelegate {
         NSCursor.setHiddenUntilMouseMoves(false)
     }
 
+    /// The dashboard address with ?tv=1: the dashboard's TV layout (fits one screen, no scrolling).
+    private var pageURL: URL {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var items = parts.queryItems ?? []
+        if !items.contains(where: { $0.name == "tv" }) { items.append(URLQueryItem(name: "tv", value: "1")) }
+        parts.queryItems = items
+        return parts.url ?? url
+    }
+
     func load() {
         guard let webView else { return }
         retryTimer?.invalidate()
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: pageURL)
         req.timeoutInterval = 10
         webView.load(req)
     }

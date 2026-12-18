@@ -61,7 +61,7 @@ function Item({ i, live, next, startedAt, sampledAt, showNotes }: {
 
 const SHOW_NOTES = 'dashboard-show-notes';
 
-export function PlanItems({ pco }: { pco: PlanningCenterState }) {
+export function PlanItems({ pco, tv = false }: { pco: PlanningCenterState; tv?: boolean }) {
   useSecond();
   const live = pco.live ?? null;
   // When the live item changed (for timing when Planning Center's clock isn't usable).
@@ -80,7 +80,7 @@ export function PlanItems({ pco }: { pco: PlanningCenterState }) {
   return (
     <>
       {!live && pco.serviceStarts && <StartCountdown starts={pco.serviceStarts} />}
-      {hasNotes && <button className="link notes-toggle" onClick={toggle}>{showNotes ? 'Hide' : 'Show'} item notes</button>}
+      {hasNotes && !tv && <button className="link notes-toggle" onClick={toggle}>{showNotes ? 'Hide' : 'Show'} item notes</button>}
       <ol className="plan">
         {pco.items.map((i, n) => (i.type === 'header'
           ? <li key={i.id ?? n} className="plan-header">{i.title}</li>

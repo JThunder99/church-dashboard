@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Settings } from './Settings';
 import { PlanPicker } from './PlanPicker';
 import { PlanItems } from './PlanItems';
@@ -8,18 +8,56 @@ import type { Health } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
 import { useAppInfo } from './useAppInfo';
+import { useTvMode } from './useTvMode';
+import { AutoScroll } from './AutoScroll';
 
-function Card({ title, health, error, wide, children }: { title: string; health: Health; error?: string; wide?: boolean; children: ReactNode }) {
+function Card({ title, health, error, wide, tv, focus, style, children }: {
+  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string; style?: CSSProperties; children: ReactNode;
+}) {
   return (
-    <section className={`card${wide ? ' wide' : ''}`}>
+    <section className={`card${wide ? ' wide' : ''}`} style={style}>
       <header>
         <h2>{title}</h2>
         <span className={`pill ${health}`}>{health}</span>
       </header>
       {error && <p className="error">{error}</p>}
-      {children}
+      <AutoScroll enabled={tv} focus={focus}>{children}</AutoScroll>
     </section>
   );
+}
+
+/** Time of day for the TV top bar. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <span className="clock">{now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>;
+}
+
+type CardKey = 'plan' | 'pp' | 'mixer' | 'mics';
+
+/**
+ * TV layout: one screen, no scrolling. Cards that have nothing set up are left out; the rest
+ * share the screen in columns (the mixer and mics stack in one column when both show).
+ */
+function tvGrid(show: Record<CardKey, boolean>): { grid: CSSProperties; area: Record<CardKey, CSSProperties> } {
+  const cols: { width: string; top: CardKey; bottom: CardKey }[] = [];
+  if (show.plan) cols.push({ width: '1fr', top: 'plan', bottom: 'plan' });
+  if (show.pp) cols.push({ width: '1.7fr', top: 'pp', bottom: 'pp' });
+  if (show.mixer && show.mics) cols.push({ width: '1fr', top: 'mixer', bottom: 'mics' });
+  else if (show.mixer) cols.push({ width: '1fr', top: 'mixer', bottom: 'mixer' });
+  else if (show.mics) cols.push({ width: '1fr', top: 'mics', bottom: 'mics' });
+  const stacked = show.mixer && show.mics;
+  return {
+    grid: {
+      gridTemplateColumns: cols.map((c) => c.width).join(' '),
+      gridTemplateRows: stacked ? 'minmax(0, 3fr) minmax(0, 2fr)' : 'minmax(0, 1fr) minmax(0, 1fr)',
+      gridTemplateAreas: `"${cols.map((c) => c.top).join(' ')}" "${cols.map((c) => c.bottom).join(' ')}"`,
+    },
+    area: { plan: { gridArea: 'plan' }, pp: { gridArea: 'pp' }, mixer: { gridArea: 'mixer' }, mics: { gridArea: 'mics' } },
+  };
 }
 
 /** Service dates arrive as local wall-clock time (no zone), e.g. 2026-12-06T09:30:00. */
@@ -38,13 +76,20 @@ export function App() {
   const { branding, reload } = useBranding();
   const [showSettings, setShowSettings] = useState(false);
   const appInfo = useAppInfo();
+  const { tv, forced, toggle: toggleTv } = useTvMode();
   const gear = <button className="gear" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings">⚙</button>;
   const settings = showSettings && <Settings onClose={() => setShowSettings(false)} onSaved={reload} appInfo={appInfo} />;
   if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}{gear}{settings}</main>;
   const { planningCenter: pco, propresenter: pp, mixer, mics } = state;
+  // On a TV, leave out cards with nothing set up ("offline": e.g. no mics added in Settings).
+  const show: Record<CardKey, boolean> = tv
+    ? { plan: pco.health !== 'offline', pp: pp.health !== 'offline', mixer: mixer.health !== 'offline', mics: mics.health !== 'offline' }
+    : { plan: true, pp: true, mixer: true, mics: true };
+  if (!Object.values(show).some(Boolean)) Object.assign(show, { plan: true, pp: true, mixer: true, mics: true });
+  const layout = tv ? tvGrid(show) : null;
 
   return (
-    <main>
+    <main className={tv ? 'tv' : undefined}>
       <div className="topbar">
         {branding.logoUrl && <img className="logo" src={branding.logoUrl} alt="" />}
         <h1>{branding.name} <span className="muted">· {branding.shortName}</span></h1>
@@ -55,14 +100,21 @@ export function App() {
             Update {appInfo.info.available.version} available
           </button>
         )}
+        {tv && <Clock />}
+        {!forced && (
+          <button className="tv-toggle" onClick={toggleTv} aria-pressed={tv}
+            title={tv ? 'Leave the TV layout' : 'TV layout: fit everything on one screen, no scrolling'}>
+            {tv ? 'Exit TV layout' : 'TV layout'}
+          </button>
+        )}
         {gear}
       </div>
       {mixer.health === 'ok' && mixer.mainMuted && (
         <div className="alarm" role="alert">MAIN LR IS MUTED</div>
       )}
-      <div className="grid">
-        <Card title="Service Plan" health={pco.health} error={pco.error}>
-          <PlanPicker pco={pco} />
+      <div className="grid" style={layout?.grid}>
+        {show.plan && <Card title="Service Plan" health={pco.health} error={pco.error} tv={tv} focus=".plan > li.live" style={layout?.area.plan}>
+          {!tv && <PlanPicker pco={pco} />}
           <h3>{pco.planTitle}</h3>
           {pco.serviceDate && (
             <p className="muted">
@@ -70,7 +122,7 @@ export function App() {
               {pco.pinned && <span className="pill warn pinned">picked</span>}
             </p>
           )}
-          <PlanItems pco={pco} />
+          <PlanItems pco={pco} tv={tv} />
           {pco.teams.map((team, g) => {
             const counted = team.members.filter((m) => !m.replaced);
             const confirmed = counted.filter((m) => m.status === 'C').length;
@@ -96,17 +148,17 @@ export function App() {
               </div>
             );
           })}
-        </Card>
+        </Card>}
 
-        <Card title="ProPresenter" health={pp.health} error={pp.error} wide>
-          <ProPresenterCard pp={pp} />
-        </Card>
+        {show.pp && <Card title="ProPresenter" health={pp.health} error={pp.error} wide tv={tv} style={layout?.area.pp}>
+          <ProPresenterCard pp={pp} tv={tv} />
+        </Card>}
 
-        <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error}>
+        {show.mixer && <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error} tv={tv} style={layout?.area.mixer}>
           <MixerCard mixer={mixer} />
-        </Card>
+        </Card>}
 
-        <Card title="Wireless Mics" health={mics.health} error={mics.error}>
+        {show.mics && <Card title="Wireless Mics" health={mics.health} error={mics.error} tv={tv} style={layout?.area.mics}>
           <table>
             <tbody>
               {mics.mics.map((m) => m.monitored ? (
@@ -123,7 +175,7 @@ export function App() {
               ))}
             </tbody>
           </table>
-        </Card>
+        </Card>}
       </div>
       {settings}
     </main>
