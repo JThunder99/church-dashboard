@@ -190,7 +190,7 @@ final class ViewerDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(zoomItem)
         menu.addItem(item("Reload", #selector(reload), "r"))
         menu.addItem(item("Open in Browser", #selector(openInBrowser), "o"))
-        let hint = NSMenuItem(title: "Press Esc to leave full screen", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: "Click the dashboard, then Esc, to leave full screen", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
         menu.addItem(.separator())

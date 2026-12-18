@@ -49,12 +49,12 @@ On macOS 12 (Monterey) these are in System Preferences: **Users & Groups** → c
 **Start at Login** is on from the first launch, and full screen is remembered, so after every
 restart the dashboard comes straight back full screen.
 
-- **Esc** leaves full screen (turn it back on with **Show Full Screen** in the menu). **⌘R** reloads.
+- To leave full screen, **click the dashboard, then press Esc** (turn it back on with **Show Full Screen** in the menu). **⌘R** reloads.
+- The dashboard covers the menu bar and Dock, whichever app is in front, so nothing shows over it on the TV.
 - **Text Size** in the menu makes everything bigger for a TV across the room.
 - If the booth Mac or the network isn't up yet, the TV shows "Waiting for the dashboard" and the
   dashboard appears as soon as it answers. If something covers the dashboard and nobody is using
   the Mac, it comes back to the front within a minute.
-- Moving the mouse to the top or bottom edge shows the menu bar or Dock.
 - **Updates** install themselves overnight (2–5 AM) when **Install Updates Automatically** is on
   (the default), so the TV keeps matching the booth Mac. Use the same Update Channel as the booth Mac.
 

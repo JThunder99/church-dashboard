@@ -340,7 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displayMenu.addItem(.separator())
         displayMenu.addItem(item("Set Up This Mac for Unattended Use…", #selector(setUpUnattended), ""))
         displayMenu.addItem(.separator())
-        let escHint = NSMenuItem(title: "Press Esc to leave full screen", action: nil, keyEquivalent: "")
+        let escHint = NSMenuItem(title: "Click the dashboard, then Esc, to leave full screen", action: nil, keyEquivalent: "")
         escHint.isEnabled = false
         displayMenu.addItem(escHint)
         let displayOptions = NSMenuItem(title: "Display Options", action: nil, keyEquivalent: "")

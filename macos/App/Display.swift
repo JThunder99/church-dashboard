@@ -1,7 +1,11 @@
 // Display mode: shows the dashboard full screen on this Mac, for a TV in a green room or lobby.
+// To leave full screen: click the dashboard (so this app is in front), then press Esc.
 //
-// The page runs in a borderless window that fills the screen. The Dock and menu bar hide until
-// the mouse touches the screen edge, the cursor hides when idle, and the display is kept awake.
+// The page runs in a borderless window that fills the screen. Once the dashboard has loaded, the
+// window sits above the menu bar and Dock, so nothing shows over it whichever app is in front;
+// it steps back while one of this app's own windows (alerts, settings) is open. Until the first
+// load it stays at the normal level, so a macOS permission prompt (local network) can't hide
+// behind it. The cursor hides when idle, and the display is kept awake.
 // If the dashboard isn't reachable yet (the Mac booted before the server or network), a waiting
 // page shows and the dashboard loads as soon as it answers. Press Esc to leave full screen.
 
@@ -38,9 +42,14 @@ final class DisplayController: NSObject, WKNavigationDelegate {
     private var frontTimer: Timer?
     private var waiting = false
     private var loaded = false
+    /// The dashboard loaded at least once since showing (from then on, keep covering the screen).
+    private var everLoaded = false
     private var displayAssertion: IOPMAssertionID = 0
     private var screenObserver: NSObjectProtocol?
     private var keyMonitor: Any?
+    private var windowObservers: [NSObjectProtocol] = []
+    /// One of this app's other windows (an alert) is open: don't cover it.
+    private var otherWindowOpen = false
 
     init(url: URL, zoom: CGFloat) {
         self.url = url
@@ -88,6 +97,24 @@ final class DisplayController: NSObject, WKNavigationDelegate {
         IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
                                     IOPMAssertionLevel(kIOPMAssertionLevelOn), reason, &displayAssertion)
 
+        // Step back while this app shows another window (an alert), and cover again once it closes.
+        let nc = NotificationCenter.default
+        windowObservers = [
+            nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self, let w = note.object as? NSWindow else { return }
+                self.otherWindowOpen = w !== self.window
+                self.applyLevel()
+            },
+            nc.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self, let w = note.object as? NSWindow, w !== self.window else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    self.otherWindowOpen = NSApp.windows.contains { $0 !== self.window && $0.isVisible && $0.isKeyWindow }
+                    self.applyLevel()
+                    if !self.otherWindowOpen { self.bringToFront() }
+                }
+            },
+        ]
+
         // If something else covers the dashboard and nobody is using the Mac, come back to the front.
         frontTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.reassert() }
         screenObserver = NotificationCenter.default.addObserver(
@@ -105,6 +132,10 @@ final class DisplayController: NSObject, WKNavigationDelegate {
         screenObserver = nil
         if let m = keyMonitor { NSEvent.removeMonitor(m) }
         keyMonitor = nil
+        for o in windowObservers { NotificationCenter.default.removeObserver(o) }
+        windowObservers = []
+        loaded = false
+        everLoaded = false
         window?.orderOut(nil)
         window = nil
         webView = nil
@@ -137,8 +168,18 @@ final class DisplayController: NSObject, WKNavigationDelegate {
     private func bringToFront() {
         NSApp.activate(ignoringOtherApps: true)
         fitToScreen()
+        applyLevel()
         window?.makeKeyAndOrderFront(nil)
         if isShowing { NSApp.presentationOptions = [.autoHideDock, .autoHideMenuBar] }
+    }
+
+    /// Above the menu bar and Dock once the dashboard has loaded, unless one of this app's own
+    /// windows is open; the normal level before that, so permission prompts stay visible.
+    private func applyLevel() {
+        guard let window else { return }
+        let cover = everLoaded && !otherWindowOpen
+        window.level = cover ? NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1) : .normal
+        if cover { window.orderFrontRegardless() }
     }
 
     private func reassert() {
@@ -188,8 +229,10 @@ final class DisplayController: NSObject, WKNavigationDelegate {
         // The waiting page has no host; the dashboard does.
         guard webView.url?.host != nil, !loaded else { return }
         loaded = true
+        everLoaded = true
         waiting = false
         log?("Display mode: dashboard loaded")
+        applyLevel()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
