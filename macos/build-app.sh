@@ -82,4 +82,43 @@ rm -rf "$STAGE"
 [[ -n "${CODESIGN_IDENTITY:-}" ]] && codesign --force --sign "$CODESIGN_IDENTITY" "$DMG"
 
 du -sh "$APP" "$DMG" "$OUT/$ZIP"
-echo "==> Done: $DMG"
+
+# ---------------------------------------------------------------------------------------------
+# Church Dashboard Display: the viewer-only app for TV Macs. No server, no web files: it shows
+# the dashboard from the Mac that runs Church Dashboard.
+VAPP="$OUT/Church Dashboard Display.app"
+VDMG="$OUT/Church-Dashboard-Display-$VERSION.dmg"
+VZIP="Church-Dashboard-Display-$VERSION.zip"
+echo "==> Display app (universal)"
+mkdir -p "$VAPP/Contents/MacOS" "$VAPP/Contents/Resources"
+VIEWER_SOURCES=(macos/Viewer/main.swift macos/App/Display.swift macos/App/Updater.swift)
+swiftc -O -target arm64-apple-macos13  -o "$OUT/viewer-arm64" "${VIEWER_SOURCES[@]}"
+swiftc -O -target x86_64-apple-macos13 -o "$OUT/viewer-x64"   "${VIEWER_SOURCES[@]}"
+lipo -create -output "$VAPP/Contents/MacOS/Church Dashboard Display" "$OUT/viewer-arm64" "$OUT/viewer-x64"
+rm "$OUT/viewer-arm64" "$OUT/viewer-x64"
+sed -e "s|__VERSION__|$VERSION|" -e "s|__BUILD__|$BUILD|" -e "s|__UPDATE_FEED__|$UPDATE_FEED|" macos/Viewer/Info.plist > "$VAPP/Contents/Info.plist"
+plutil -lint "$VAPP/Contents/Info.plist"
+cp "$APP/Contents/Resources/AppIcon.icns" "$VAPP/Contents/Resources/AppIcon.icns"
+"${SIGN[@]}" "$VAPP"
+codesign --verify --deep --strict "$VAPP"
+ditto -c -k --keepParent "$VAPP" "$OUT/$VZIP"
+VSHA=$(shasum -a 256 "$OUT/$VZIP" | cut -d' ' -f1)
+cat > "$OUT/update-display.json" <<JSON
+{
+  "version": "$VERSION",
+  "build": $BUILD,
+  "url": "$UPDATE_FEED/download/$RELEASE_TAG/$VZIP",
+  "sha256": "$VSHA",
+  "notesUrl": "$UPDATE_FEED/tag/$RELEASE_TAG"
+}
+JSON
+cat "$OUT/update-display.json"
+mkdir -p "$STAGE"
+cp -R "$VAPP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "Church Dashboard Display" -srcfolder "$STAGE" -ov -format UDZO "$VDMG" >/dev/null
+rm -rf "$STAGE"
+[[ -n "${CODESIGN_IDENTITY:-}" ]] && codesign --force --sign "$CODESIGN_IDENTITY" "$VDMG"
+
+du -sh "$VAPP" "$VDMG" "$OUT/$VZIP"
+echo "==> Done: $DMG, $VDMG"

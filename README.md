@@ -67,8 +67,9 @@ opens the dashboard in your browser, and updates itself (Stable or Testing chann
 bar or ⚙ Settings. Full steps, including the one-time macOS security
 prompt: [docs/install-mac.md](docs/install-mac.md).
 
-For a TV in a green room or lobby, a second Mac (e.g. a Mac mini) can show the booth Mac's
-dashboard full screen, starting up and logging in by itself: [docs/display-mac.md](docs/display-mac.md).
+For a TV in a green room or lobby, install **Church Dashboard Display** on a second Mac (e.g. a
+Mac mini): a viewer-only app, no server, that shows the booth Mac's dashboard full screen and
+comes back by itself after restarts and power cuts: [docs/display-mac.md](docs/display-mac.md).
 
 The app is built by GitHub Actions on a real Mac (`.github/workflows/macos-app.yml`): every push to
 `main`/`develop` produces a test build (under the workflow run's *Artifacts*); each `develop` push also

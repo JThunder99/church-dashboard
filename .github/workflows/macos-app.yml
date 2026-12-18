@@ -84,7 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete testing --cleanup-tag --yes || true
-          gh release create testing build/macos/*.dmg build/macos/*.zip build/macos/update.json \
+          gh release create testing build/macos/*.dmg build/macos/*.zip build/macos/update.json build/macos/update-display.json \
             --prerelease --target "$GITHUB_SHA" \
             --title "Testing build $VERSION" \
             --notes "Latest build of the develop branch for workbench testing — not for Sunday use. Macs on the Testing update channel can install it from the menu bar or ⚙ Settings."
@@ -94,7 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/macos/*.dmg build/macos/*.zip build/macos/update.json \
+          gh release create "$GITHUB_REF_NAME" build/macos/*.dmg build/macos/*.zip build/macos/update.json build/macos/update-display.json \
             --latest \
             --title "Church Dashboard $GITHUB_REF_NAME" \
             --notes-file docs/install-mac.md

@@ -74,7 +74,9 @@ final class Updater {
 
     private var manifestURL: URL? {
         guard let base = feedBase else { return nil }
-        return URL(string: channel == "testing" ? "\(base)/download/testing/update.json" : "\(base)/latest/download/update.json")
+        // Each app has its own manifest on the same releases (the server app's update.json, the viewer's update-display.json).
+        let name = Bundle.main.object(forInfoDictionaryKey: "UpdateManifest") as? String ?? "update.json"
+        return URL(string: channel == "testing" ? "\(base)/download/testing/\(name)" : "\(base)/latest/download/\(name)")
     }
 
     var isBusy: Bool { state == .checking || state == .downloading || state == .installing }
@@ -159,7 +161,7 @@ final class Updater {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == manifest.sha256.lowercased() else { throw UpdateError("The download was damaged (checksum mismatch). Try again.") }
 
-        let stageDir = parent.appendingPathComponent(".church-dashboard-update", isDirectory: true)
+        let stageDir = parent.appendingPathComponent(".\(Bundle.main.bundleIdentifier ?? "church-dashboard")-update", isDirectory: true)
         try? FileManager.default.removeItem(at: stageDir)
         try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
         try run("/usr/bin/ditto", ["-x", "-k", download.path, stageDir.path])

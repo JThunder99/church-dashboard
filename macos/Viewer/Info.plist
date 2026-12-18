@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Church Dashboard Display</string>
+  <key>CFBundleDisplayName</key><string>Church Dashboard Display</string>
+  <key>CFBundleIdentifier</key><string>app.churchdashboard.Display</string>
+  <key>CFBundleExecutable</key><string>Church Dashboard Display</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+  <key>CFBundleVersion</key><string>__BUILD__</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <!-- Menu-bar app: no Dock icon -->
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Free and open source. Shows a Church Dashboard full screen on a TV.</string>
+  <!-- Asked once by macOS: the dashboard runs on another Mac on the church network -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Church Dashboard Display shows the dashboard from the Mac that runs Church Dashboard on your network.</string>
+  <!-- In-app updates: same GitHub Releases as the server app, its own manifest -->
+  <key>UpdateFeedBase</key><string>__UPDATE_FEED__</string>
+  <key>UpdateManifest</key><string>update-display.json</string>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>

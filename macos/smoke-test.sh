@@ -5,6 +5,7 @@
 #   3. an in-app update (started through the dashboard API) replaces and relaunches the app
 #   4. quitting the app stops the server
 #   5. display mode on a display-only Mac shows another Mac's dashboard and runs no server
+#   6. the viewer-only app (Church Dashboard Display) shows another Mac's dashboard full screen
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="build/macos/Church Dashboard.app"
@@ -29,6 +30,8 @@ cleanup() {
   defaults delete "$BUNDLE_ID" UpdateFeedBase 2>/dev/null || true
   defaults delete "$BUNDLE_ID" DisplayURL 2>/dev/null || true
   defaults delete "$BUNDLE_ID" DisplayMode 2>/dev/null || true
+  defaults delete app.churchdashboard.Display 2>/dev/null || true
+  osascript -e 'quit app "Church Dashboard Display"' 2>/dev/null || true
   rm -rf "$TMP"
 }
 trap 'on_error $?' ERR
@@ -117,7 +120,7 @@ curl -fsS -X POST http://127.0.0.1:3000/api/app/update -H "Authorization: Bearer
 wait_app_info "(d['build'], d['state'])" "($NEW_BUILD, 'idle')" 120
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INSTALLED/Contents/Info.plist")" = "$NEW_BUILD"
 test ! -e "$INSTALLED.old"
-test ! -e "$HOME/Applications/.church-dashboard-update"
+test ! -e "$HOME/Applications/.$BUNDLE_ID-update"
 wait_for http://127.0.0.1:3000/api/health 30
 echo "    relaunched as build $NEW_BUILD"
 
@@ -148,6 +151,29 @@ mkdir -p build/macos/screenshots
 screencapture -x build/macos/screenshots/display-mode.png || echo "    (no screenshot: screen capture not allowed here)"
 echo "    dashboard loaded full screen from the other Mac; no local server"
 osascript -e 'quit app "Church Dashboard"'
-kill "$REMOTE_PID" 2>/dev/null || true; REMOTE_PID=""
 rm -rf "$INSTALLED"
+
+STEP="display app"
+echo "==> Church Dashboard Display: viewer-only app"
+VAPP="build/macos/Church Dashboard Display.app"
+VINSTALLED="$HOME/Applications/Church Dashboard Display.app"
+test ! -e "$VAPP/Contents/Resources/server"   # no server inside
+test ! -e "$VAPP/Contents/Resources/web"
+python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); assert m["url"].endswith(".zip") and "Display" in m["url"], m' build/macos/update-display.json
+rm -rf "$VINSTALLED"
+ditto "$VAPP" "$VINSTALLED"
+defaults write app.churchdashboard.Display HasLaunchedBefore -bool true
+defaults write app.churchdashboard.Display DisplayURL "127.0.0.1:3100"
+defaults write app.churchdashboard.Display AutoUpdate -bool false
+VLOG=~/Library/Logs/"Church Dashboard Display"/display.log
+rm -f "$VLOG"
+open "$VINSTALLED"
+for _ in $(seq 1 40); do grep -q "Display mode: dashboard loaded" "$VLOG" 2>/dev/null && break; sleep 1; done
+grep -q "Display mode: dashboard loaded" "$VLOG" || { echo "--- display.log"; cat "$VLOG" 2>/dev/null; exit 1; }
+test "$(pgrep -f church-dashboard-server | wc -l | tr -d ' ')" = 1   # still only the stand-in booth server
+screencapture -x build/macos/screenshots/display-app.png || true
+echo "    viewer app loaded the dashboard full screen"
+osascript -e 'quit app "Church Dashboard Display"'
+rm -rf "$VINSTALLED"
+kill "$REMOTE_PID" 2>/dev/null || true; REMOTE_PID=""
 echo "==> All smoke tests passed"
