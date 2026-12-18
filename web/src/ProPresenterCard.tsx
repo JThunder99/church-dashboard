@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { MediaPlayback, ProPresenterState, ProSlide } from '../../server/src/types';
 import { AutoScroll } from './AutoScroll';
 
@@ -105,7 +105,25 @@ function MediaImage({ m }: { m: MediaPlayback }) {
 
 const SHOW_SLIDES = 'dashboard-show-slides';
 
-export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv?: boolean }) {
+/**
+ * Every slide of the presentation. Redrawn only when the slides or the live slide change, not on
+ * every timer tick.
+ */
+const SlideGrid = memo(function SlideGrid({ slides, idx, tv }: { slides: ProSlide[]; idx: number | null; tv: boolean }) {
+  return (
+    <ol className="slide-grid">
+      {slides.map((s, i) => (
+        <li key={i} className={i === idx ? 'live' : i === (idx ?? -2) + 1 ? 'upcoming' : ''}>
+          {s.thumb ? <img src={small(s.thumb)} alt="" loading={tv ? undefined : 'lazy'} /> : <div className="slide-text small">{s.text || '—'}</div>}
+          <span className="slide-tag" style={{ background: s.color ?? undefined }}>{i + 1}{s.label || s.group ? ` ${s.label || s.group}` : ''}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}, (a, b) => a.idx === b.idx && a.tv === b.tv && a.slides.length === b.slides.length
+  && a.slides.every((s, i) => s.thumb === b.slides[i].thumb && s.label === b.slides[i].label && s.color === b.slides[i].color && s.text === b.slides[i].text));
+
+export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv?: boolean }) {
   // When this update arrived, so playing media can count down smoothly between updates.
   const sampledAt = useRef(Date.now());
   const last = useRef(pp);
@@ -134,16 +152,7 @@ export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv
   const showCountdown = !!pp.videoCountdown && /[1-9]/.test(pp.videoCountdown)
     && !media.some((m) => m.playing && m.length !== null);
 
-  const grid = (
-    <ol className="slide-grid">
-      {slides.map((s, i) => (
-        <li key={i} className={i === idx ? 'live' : i === (idx ?? -2) + 1 ? 'upcoming' : ''}>
-          {s.thumb ? <img src={small(s.thumb)} alt="" loading={tv ? undefined : 'lazy'} /> : <div className="slide-text small">{s.text || '—'}</div>}
-          <span className="slide-tag" style={{ background: s.color ?? undefined }}>{i + 1}{s.label || s.group ? ` ${s.label || s.group}` : ''}</span>
-        </li>
-      ))}
-    </ol>
-  );
+  const grid = <SlideGrid slides={slides} idx={idx} tv={tv} />;
 
   return (
     <>
@@ -194,4 +203,4 @@ export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv
       )}
     </>
   );
-}
+});

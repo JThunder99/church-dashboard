@@ -45,26 +45,39 @@ async function readPlanningCenter(): Promise<Parts['planningCenter']> {
 }
 
 const clients = new Set<{ send: (s: string) => void }>();
-let lastSent = '';
 let sendTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Sends the current state to every screen soon (changes arriving together go out as one). */
+/** The JSON last sent for each part, to send only what changed. */
+const sentParts: Partial<Record<keyof Parts, string>> = {};
+let lastSentAt = 0;
+
+/**
+ * Sends changes to every screen soon (changes arriving together go out as one). Screens that
+ * are connected get only the parts that changed ({ kind: 'patch', parts }), so a timer tick
+ * doesn't resend the service plan; a screen that connects gets the whole state.
+ */
 function scheduleSend() {
   if (sendTimer) return;
   sendTimer = setTimeout(() => {
     sendTimer = null;
     if (!parts.planningCenter || !parts.propresenter || !parts.mixer || !parts.mics) return; // first readings still coming
-    const body = JSON.stringify(parts);
+    const changed: Partial<Parts> = {};
+    for (const key of Object.keys(parts) as (keyof Parts)[]) {
+      const json = JSON.stringify(parts[key]);
+      if (json !== sentParts[key]) {
+        sentParts[key] = json;
+        (changed as Record<string, unknown>)[key] = parts[key];
+      }
+    }
     const heartbeat = Date.now() - lastSentAt > 5000;
-    if (body === lastSent && !heartbeat) return;
-    lastSent = body;
+    if (!Object.keys(changed).length && !heartbeat) return;
     lastSentAt = Date.now();
-    state = { updatedAt: new Date().toISOString(), mock: config.mock, webBuild, ...(parts as Parts) };
-    const msg = JSON.stringify(state);
+    const updatedAt = new Date().toISOString();
+    state = { updatedAt, mock: config.mock, webBuild, ...(parts as Parts) };
+    const msg = JSON.stringify({ kind: 'patch', updatedAt, mock: config.mock, webBuild, parts: changed });
     for (const c of clients) c.send(msg);
   }, 30);
 }
-let lastSentAt = 0;
 
 /**
  * Reads one source every `interval` ms, independently of the others, so a slow or unreachable

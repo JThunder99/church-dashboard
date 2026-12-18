@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { PlanningCenterState, ServicePlanItem } from '../../server/src/types';
 import { clock } from './ProPresenterCard';
 
@@ -27,21 +27,25 @@ function StartCountdown({ starts }: { starts: { label: string; start: string }[]
   );
 }
 
-function Item({ i, live, next, startedAt, sampledAt, showNotes }: {
-  i: ServicePlanItem; live: boolean; next: boolean; startedAt: string | null; sampledAt: number; showNotes: boolean;
-}) {
+/** "LIVE 2:13 / 4:30": the only part of the plan that changes every second. */
+function LiveTag({ length, startedAt, sampledAt }: { length: number; startedAt: string | null; sampledAt: number }) {
+  useSecond();
   // Elapsed from Planning Center's start time; if the clocks disagree, fall back to time since we saw it go live.
   const startMs = startedAt ? new Date(startedAt).getTime() : NaN;
-  const elapsed = live
-    ? Math.max(0, (Date.now() - (Number.isNaN(startMs) || startMs > Date.now() ? sampledAt : startMs)) / 1000)
-    : 0;
-  const over = live && i.length > 0 && elapsed > i.length;
+  const elapsed = Math.max(0, (Date.now() - (Number.isNaN(startMs) || startMs > Date.now() ? sampledAt : startMs)) / 1000);
+  const over = length > 0 && elapsed > length;
+  return <span className={`item-live ${over ? 'over' : ''}`}>LIVE {clock(elapsed)}{length ? ` / ${clock(length)}` : ''}</span>;
+}
+
+const Item = memo(function Item({ i, live, next, startedAt, sampledAt, showNotes }: {
+  i: ServicePlanItem; live: boolean; next: boolean; startedAt: string | null; sampledAt: number; showNotes: boolean;
+}) {
   const sub = [i.arrangement && i.arrangement !== 'Default' ? i.arrangement : null, i.meter, i.description].filter(Boolean).join(' · ');
   return (
     <li className={`${live ? 'live' : ''} ${next ? 'upnext' : ''}`}>
       <div className="item-row">
         <span className="item-title">{i.title}</span>
-        {live && <span className={`item-live ${over ? 'over' : ''}`}>LIVE {clock(elapsed)}{i.length ? ` / ${clock(i.length)}` : ''}</span>}
+        {live && <LiveTag length={i.length} startedAt={startedAt} sampledAt={sampledAt} />}
         {next && <span className="item-next">NEXT</span>}
         <span className="item-meta">
           {i.key && <span className="item-key" title="Key">{i.key}</span>}
@@ -57,12 +61,11 @@ function Item({ i, live, next, startedAt, sampledAt, showNotes }: {
       )}
     </li>
   );
-}
+});
 
 const SHOW_NOTES = 'dashboard-show-notes';
 
 export function PlanItems({ pco, tv = false }: { pco: PlanningCenterState; tv?: boolean }) {
-  useSecond();
   const live = pco.live ?? null;
   // When the live item changed (for timing when Planning Center's clock isn't usable).
   const seen = useRef<{ id: string | null; at: number }>({ id: null, at: Date.now() });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { MixerLevel, MixerState } from '../../server/src/types';
 
 /** -5.25 -> "−5.3 dB", -999 (fader down) -> "−∞", 2 -> "+2.0 dB". */
@@ -25,7 +25,7 @@ function Row({ n, l, label }: { n: number | string; l: MixerLevel | { name: stri
 
 const MIX_TAB = 'dashboard-mixer-tab';
 
-export function MixerCard({ mixer }: { mixer: MixerState }) {
+export const MixerCard = memo(function MixerCard({ mixer }: { mixer: MixerState }) {
   const mixes = mixer.mixes ?? [];
   const [tab, setTab] = useState<number>(() => {
     try { return Number(localStorage.getItem(MIX_TAB) ?? 0) || 0; } catch { return 0; }
@@ -89,4 +89,4 @@ export function MixerCard({ mixer }: { mixer: MixerState }) {
       )}
     </>
   );
-}
+});

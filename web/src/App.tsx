@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Settings } from './Settings';
 import { PlanPicker } from './PlanPicker';
 import { PlanItems } from './PlanItems';
 import { MixerCard } from './MixerCard';
 import { ProPresenterCard } from './ProPresenterCard';
-import type { Health } from '../../server/src/types';
+import type { Health, MicsState, PlanningCenterState } from '../../server/src/types';
 import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
 import { useAppInfo } from './useAppInfo';
@@ -73,6 +73,70 @@ const Meter = ({ value }: { value: number }) => (
   <div className="meter"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>
 );
 
+/** The Service Plan card's content; redrawn only when the plan itself changes. */
+const PlanBody = memo(function PlanBody({ pco, tv }: { pco: PlanningCenterState; tv: boolean }) {
+  return (
+    <>
+        {!tv && <PlanPicker pco={pco} />}
+        <h3>{pco.planTitle}</h3>
+        {pco.serviceDate && (
+          <p className="muted">
+            {pco.serviceTypeName ? `${pco.serviceTypeName} · ` : ''}{formatServiceDate(pco.serviceDate)}
+            {pco.pinned && <span className="pill warn pinned">picked</span>}
+          </p>
+        )}
+        <PlanItems pco={pco} tv={tv} />
+        {pco.teams.map((team, g) => {
+          const counted = team.members.filter((m) => !m.replaced);
+          const confirmed = counted.filter((m) => m.status === 'C').length;
+          const members = [...counted, ...team.members.filter((m) => m.replaced)];
+          const newTime = team.time && team.time !== pco.teams[g - 1]?.time;
+          return (
+            <div className="team-group" key={`${team.time ?? ''}-${team.name}`}>
+              {newTime && <h4 className="service-time">{team.time} service</h4>}
+              <h4>
+                {team.name}
+                <span className={`team-count ${confirmed === counted.length ? 'all' : ''}`}>
+                  {confirmed}/{counted.length} confirmed
+                </span>
+              </h4>
+              <ul className="team">
+                {members.map((t, i) => (
+                  <li key={`${t.name}-${i}`} className={t.replaced ? 'replaced' : undefined}>
+                    <span className={`dot s${t.status}`} title={t.replaced ? 'Declined (replaced)' : { C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
+                    {t.name} <span className="muted">— {t.position}{t.replaced ? ' · declined, replaced' : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+    </>
+  );
+});
+
+/** The Wireless Mics card's content. */
+const MicsBody = memo(function MicsBody({ mics }: { mics: MicsState }) {
+  return (
+        <table>
+          <tbody>
+            {mics.mics.map((m) => m.monitored ? (
+              <tr key={m.name}>
+                <td>{m.name}</td>
+                <td className={m.battery !== null && m.battery <= 1 ? 'low' : ''}>🔋 {m.battery ?? '?'}/5</td>
+                <td>RF {m.rf ?? '?'}/5</td>
+                <td className="w"><Meter value={m.audio ?? 0} /></td>
+              </tr>
+            ) : (
+              <tr key={m.name} className="muted-row">
+                <td>{m.name}</td><td colSpan={3} className="muted">not monitored</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+  );
+});
+
 export function App() {
   const { state, connected } = useDashboard();
   const { branding, reload } = useBranding();
@@ -116,40 +180,7 @@ export function App() {
       )}
       <div className="grid" style={layout?.grid}>
         {show.plan && <Card title="Service Plan" health={pco.health} error={pco.error} tv={tv} focus=".plan > li.live" style={layout?.area.plan}>
-          {!tv && <PlanPicker pco={pco} />}
-          <h3>{pco.planTitle}</h3>
-          {pco.serviceDate && (
-            <p className="muted">
-              {pco.serviceTypeName ? `${pco.serviceTypeName} · ` : ''}{formatServiceDate(pco.serviceDate)}
-              {pco.pinned && <span className="pill warn pinned">picked</span>}
-            </p>
-          )}
-          <PlanItems pco={pco} tv={tv} />
-          {pco.teams.map((team, g) => {
-            const counted = team.members.filter((m) => !m.replaced);
-            const confirmed = counted.filter((m) => m.status === 'C').length;
-            const members = [...counted, ...team.members.filter((m) => m.replaced)];
-            const newTime = team.time && team.time !== pco.teams[g - 1]?.time;
-            return (
-              <div className="team-group" key={`${team.time ?? ''}-${team.name}`}>
-                {newTime && <h4 className="service-time">{team.time} service</h4>}
-                <h4>
-                  {team.name}
-                  <span className={`team-count ${confirmed === counted.length ? 'all' : ''}`}>
-                    {confirmed}/{counted.length} confirmed
-                  </span>
-                </h4>
-                <ul className="team">
-                  {members.map((t, i) => (
-                    <li key={`${t.name}-${i}`} className={t.replaced ? 'replaced' : undefined}>
-                      <span className={`dot s${t.status}`} title={t.replaced ? 'Declined (replaced)' : { C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
-                      {t.name} <span className="muted">— {t.position}{t.replaced ? ' · declined, replaced' : ''}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
+          <PlanBody pco={pco} tv={tv} />
         </Card>}
 
         {show.pp && <Card title="ProPresenter" health={pp.health} error={pp.error} wide tv={tv} scroll={false} style={layout?.area.pp}>
@@ -161,22 +192,7 @@ export function App() {
         </Card>}
 
         {show.mics && <Card title="Wireless Mics" health={mics.health} error={mics.error} tv={tv} style={layout?.area.mics}>
-          <table>
-            <tbody>
-              {mics.mics.map((m) => m.monitored ? (
-                <tr key={m.name}>
-                  <td>{m.name}</td>
-                  <td className={m.battery !== null && m.battery <= 1 ? 'low' : ''}>🔋 {m.battery ?? '?'}/5</td>
-                  <td>RF {m.rf ?? '?'}/5</td>
-                  <td className="w"><Meter value={m.audio ?? 0} /></td>
-                </tr>
-              ) : (
-                <tr key={m.name} className="muted-row">
-                  <td>{m.name}</td><td colSpan={3} className="muted">not monitored</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <MicsBody mics={mics} />
         </Card>}
       </div>
       {settings}
