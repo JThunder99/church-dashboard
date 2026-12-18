@@ -11,7 +11,7 @@ import { appUpdateRoutes } from './appUpdates.js';
 import type { Branding, DashboardState, PlanSelection, PlansResponse } from './types.js';
 import { fetchLive, fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
 import { mockPlans } from './integrations/mockData.js';
-import { fetchProPresenter, proPresenterRoutes } from './integrations/propresenter.js';
+import { fetchProPresenter, liveTimers, onProPresenterUpdate, proPresenterRoutes, proPresenterStreaming } from './integrations/propresenter.js';
 import { fetchMixer, onMixerChange } from './integrations/mixer.js';
 import { fetchMics } from './integrations/shure.js';
 import { mockState } from './integrations/mock.js';
@@ -25,11 +25,13 @@ let webBuild = '';
 let pcoCache: { at: number; data: DashboardState['planningCenter'] } | null = null;
 let liveCache: { at: number; key: string; data: DashboardState['planningCenter']['live'] } | null = null;
 
-async function refresh(): Promise<DashboardState> {
-  if (config.mock) {
-    return { updatedAt: new Date().toISOString(), mock: true, webBuild, ...mockState() };
-  }
-  // Planning Center changes rarely and is rate-limited — poll it once a minute.
+type Parts = Omit<DashboardState, 'updatedAt' | 'mock' | 'webBuild'>;
+
+/** Latest reading from each source. Each one is polled on its own schedule (see poller()). */
+const parts: Partial<Parts> = {};
+
+async function readPlanningCenter(): Promise<Parts['planningCenter']> {
+  // Planning Center changes rarely and is rate-limited — re-read the plan once a minute.
   if (!pcoCache || Date.now() - pcoCache.at > 60_000) {
     pcoCache = { at: Date.now(), data: await fetchPlanningCenter(getPlanSelection()) };
   }
@@ -39,36 +41,89 @@ async function refresh(): Promise<DashboardState> {
   if (liveKey && (!liveCache || liveCache.key !== liveKey || Date.now() - liveCache.at > 10_000)) {
     liveCache = { at: Date.now(), key: liveKey, data: await fetchLive(pc.serviceTypeId!, pc.planId!).catch(() => null) };
   }
-  const planningCenter = liveKey && liveCache?.key === liveKey ? { ...pc, live: liveCache.data } : pc;
-  const [propresenter, mixer, mics] = await Promise.all([fetchProPresenter(), fetchMixer(), fetchMics()]);
-  return { updatedAt: new Date().toISOString(), mock: false, webBuild, planningCenter, propresenter, mixer, mics };
+  return liveKey && liveCache?.key === liveKey ? { ...pc, live: liveCache.data } : pc;
 }
 
 const clients = new Set<{ send: (s: string) => void }>();
+let lastSent = '';
+let sendTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function broadcast() {
-  state = await refresh();
-  const msg = JSON.stringify(state);
-  for (const c of clients) c.send(msg);
+/** Sends the current state to every screen soon (changes arriving together go out as one). */
+function scheduleSend() {
+  if (sendTimer) return;
+  sendTimer = setTimeout(() => {
+    sendTimer = null;
+    if (!parts.planningCenter || !parts.propresenter || !parts.mixer || !parts.mics) return; // first readings still coming
+    const body = JSON.stringify(parts);
+    const heartbeat = Date.now() - lastSentAt > 5000;
+    if (body === lastSent && !heartbeat) return;
+    lastSent = body;
+    lastSentAt = Date.now();
+    state = { updatedAt: new Date().toISOString(), mock: config.mock, webBuild, ...(parts as Parts) };
+    const msg = JSON.stringify(state);
+    for (const c of clients) c.send(msg);
+  }, 30);
+}
+let lastSentAt = 0;
+
+/**
+ * Reads one source every `interval` ms, independently of the others, so a slow or unreachable
+ * device never delays the rest. Returns a function that reads it again right away.
+ */
+function poller<K extends keyof Parts>(key: K, read: () => Promise<Parts[K]>, interval: () => number): () => void {
+  let busy = false;
+  let again = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const run = async () => {
+    if (busy) { again = true; return; }
+    busy = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    try {
+      parts[key] = await read();
+      scheduleSend();
+    } catch (err) {
+      app.log.error(err);
+    } finally {
+      busy = false;
+      if (again) { again = false; void run(); } else timer = setTimeout(run, interval());
+    }
+  };
+  void run();
+  return () => void run();
 }
 
-// A mute or fader change on the console: push it to screens now rather than at the next poll.
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
-onMixerChange(() => {
-  if (pushTimer) return;
-  pushTimer = setTimeout(() => {
-    pushTimer = null;
-    broadcast().catch((err) => app.log.error(err));
-  }, 100);
-});
+let refreshAll: () => void = () => {};
 
-async function loop() {
-  try {
-    await broadcast();
-  } catch (err) {
-    app.log.error(err);
+function startPolling() {
+  if (config.mock) {
+    // Sample data: one reading for everything, once a second.
+    const all = poller('planningCenter', async () => {
+      const m = mockState();
+      parts.propresenter = m.propresenter;
+      parts.mixer = m.mixer;
+      parts.mics = m.mics;
+      return m.planningCenter;
+    }, () => 1000);
+    refreshAll = all;
+    return;
   }
-  setTimeout(loop, config.mock ? 1000 : 2000);
+  const pco = poller('planningCenter', readPlanningCenter, () => 2000);
+  // ProPresenter's update stream triggers a re-read on every slide or media change; polling is
+  // the backstop (every second without the stream).
+  const pp = poller('propresenter', fetchProPresenter, () => (proPresenterStreaming() ? 3000 : 1000));
+  const mixer = poller('mixer', fetchMixer, () => 2000);
+  const mics = poller('mics', fetchMics, () => 2000);
+  refreshAll = () => { pco(); pp(); mixer(); mics(); };
+
+  onProPresenterUpdate((kind) => {
+    if (kind === 'changed') pp();
+    else if (parts.propresenter) {
+      const timers = liveTimers();
+      if (timers) { parts.propresenter = { ...parts.propresenter, timers }; scheduleSend(); }
+    }
+  });
+  // A mute or fader change on the console: read the mixer again now rather than at the next poll.
+  onMixerChange(() => mixer());
 }
 
 function logoPath(): string | null {
@@ -95,7 +150,7 @@ function mimeFor(p: string) {
   return { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp' }[ext] ?? 'application/octet-stream';
 }
 
-await app.register(settingsRoutes, { onChange: () => { pcoCache = null; } });
+await app.register(settingsRoutes, { onChange: () => { pcoCache = null; refreshAll(); } });
 await app.register(appUpdateRoutes);
 await app.register(proPresenterRoutes);
 
@@ -122,12 +177,12 @@ app.put('/api/plans/selection', async (req, reply) => {
   }
   savePlanSelection(sel);
   pcoCache = null;
-  await broadcast().catch((err) => app.log.error(err));
+  refreshAll();
   return { selection: sel };
 });
 
 app.get('/api/health', async () => ({ ok: true, mock: config.mock }));
-app.get('/api/state', async () => state ?? (state = await refresh()));
+app.get('/api/state', async (_req, reply) => state ?? reply.code(503).send({ error: 'Starting up' }));
 app.get('/ws', { websocket: true }, (socket) => {
   clients.add(socket);
   if (state) socket.send(JSON.stringify(state));
@@ -147,4 +202,4 @@ if (existsSync(webDist)) {
 }
 
 await app.listen({ port: config.port, host: '0.0.0.0' });
-loop();
+startPolling();
