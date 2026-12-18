@@ -71,6 +71,9 @@ For a TV in a green room or lobby, install **Church Dashboard Display** on a sec
 Mac mini): a viewer-only app, no server, that shows the booth Mac's dashboard full screen and
 comes back by itself after restarts and power cuts: [docs/display-mac.md](docs/display-mac.md).
 
+With an Apple Developer account, the build signs and notarizes both apps so they open without
+any security prompt: [docs/signing.md](docs/signing.md).
+
 The app is built by GitHub Actions on a real Mac (`.github/workflows/macos-app.yml`): every push to
 `main`/`develop` produces a test build (under the workflow run's *Artifacts*); each `develop` push also
 replaces the rolling **testing** prerelease that Testing-channel Macs update from; and pushing a tag

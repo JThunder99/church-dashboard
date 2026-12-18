@@ -3,6 +3,11 @@
 #
 #   macos/build-app.sh                 # ad-hoc signed (users click "Open Anyway" once)
 #   CODESIGN_IDENTITY="Developer ID Application: …" macos/build-app.sh   # signed for distribution
+#
+# With a Developer ID identity, the apps and disk images are also notarized by Apple (opens with a
+# double-click, no Gatekeeper warning) when notary credentials are set, either an App Store
+# Connect API key (NOTARY_KEY_PATH, NOTARY_KEY_ID, NOTARY_ISSUER_ID) or an Apple ID
+# (NOTARY_APPLE_ID, NOTARY_PASSWORD = app-specific password, NOTARY_TEAM_ID).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,6 +21,47 @@ APP="$OUT/Church Dashboard.app"
 DMG="$OUT/Church-Dashboard-$VERSION.dmg"
 
 echo "==> Building Church Dashboard $VERSION ($BUILD)"
+
+NOTARIZE=0
+if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+  if [[ -n "${NOTARY_KEY_PATH:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]]; then
+    NOTARY_AUTH=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"); NOTARIZE=1
+  elif [[ -n "${NOTARY_APPLE_ID:-}" && -n "${NOTARY_PASSWORD:-}" && -n "${NOTARY_TEAM_ID:-}" ]]; then
+    NOTARY_AUTH=(--apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" --team-id "$NOTARY_TEAM_ID"); NOTARIZE=1
+  else
+    echo "!! Signing with $CODESIGN_IDENTITY but no notary credentials: the apps won't be notarized"
+  fi
+fi
+
+# Sends a .zip or .dmg to Apple's notary service, waits, and fails the build if it's rejected.
+notarize() {
+  local file="$1" out
+  echo "    notarizing $(basename "$file")…"
+  out=$(xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --timeout 30m --output-format json) || true
+  echo "$out"
+  if ! grep -q '"status" *: *"Accepted"' <<<"$out"; then
+    local id; id=$(sed -nE 's/.*"id" *: *"([^"]+)".*/\1/p' <<<"$out" | head -1)
+    [[ -n "$id" ]] && xcrun notarytool log "$id" "${NOTARY_AUTH[@]}" || true
+    echo "!! Notarization failed for $file"; return 1
+  fi
+}
+
+# Notarizes an app (submitted as a zip) and staples the ticket to it, so it opens offline too.
+notarize_app() {
+  local app="$1" tmpzip="$OUT/notarize-$RANDOM.zip"
+  ditto -c -k --keepParent "$app" "$tmpzip"
+  notarize "$tmpzip"
+  rm -f "$tmpzip"
+  xcrun stapler staple "$app"
+}
+
+# Signs, notarizes and staples a disk image.
+finish_dmg() {
+  local dmg="$1"
+  [[ -n "${CODESIGN_IDENTITY:-}" ]] || return 0
+  codesign --force --sign "$CODESIGN_IDENTITY" "$dmg"
+  if [[ "$NOTARIZE" == 1 ]]; then notarize "$dmg"; xcrun stapler staple "$dmg"; fi
+}
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/server"
 
@@ -56,6 +102,7 @@ fi
 "${SIGN[@]}" "$APP/Contents/Resources/server/"church-dashboard-server-*
 "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
+if [[ "$NOTARIZE" == 1 ]]; then echo "==> Notarizing"; notarize_app "$APP"; fi
 
 echo "==> Update package"
 ZIP="Church-Dashboard-$VERSION.zip"
@@ -79,7 +126,7 @@ cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "Church Dashboard" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
-[[ -n "${CODESIGN_IDENTITY:-}" ]] && codesign --force --sign "$CODESIGN_IDENTITY" "$DMG"
+finish_dmg "$DMG"
 
 du -sh "$APP" "$DMG" "$OUT/$ZIP"
 
@@ -101,6 +148,7 @@ plutil -lint "$VAPP/Contents/Info.plist"
 cp "$APP/Contents/Resources/AppIcon.icns" "$VAPP/Contents/Resources/AppIcon.icns"
 "${SIGN[@]}" "$VAPP"
 codesign --verify --deep --strict "$VAPP"
+if [[ "$NOTARIZE" == 1 ]]; then notarize_app "$VAPP"; fi
 ditto -c -k --keepParent "$VAPP" "$OUT/$VZIP"
 VSHA=$(shasum -a 256 "$OUT/$VZIP" | cut -d' ' -f1)
 cat > "$OUT/update-display.json" <<JSON
@@ -118,7 +166,12 @@ cp -R "$VAPP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "Church Dashboard Display" -srcfolder "$STAGE" -ov -format UDZO "$VDMG" >/dev/null
 rm -rf "$STAGE"
-[[ -n "${CODESIGN_IDENTITY:-}" ]] && codesign --force --sign "$CODESIGN_IDENTITY" "$VDMG"
+finish_dmg "$VDMG"
 
 du -sh "$VAPP" "$VDMG" "$OUT/$VZIP"
+if [[ "$NOTARIZE" == 1 ]]; then
+  echo "==> Gatekeeper check"
+  spctl --assess --type execute --verbose "$APP" "$VAPP"
+  spctl --assess --type open --context context:primary-signature --verbose "$DMG" "$VDMG"
+fi
 echo "==> Done: $DMG, $VDMG"
