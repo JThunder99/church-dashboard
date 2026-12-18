@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MediaPlayback, ProPresenterState, ProSlide } from '../../server/src/types';
+import { AutoScroll } from './AutoScroll';
+
+/** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
+const small = (url: string) => (url.startsWith('/api/') ? `${url}${url.includes('?') ? '&' : '?'}size=small` : url);
 
 /** 83 -> "1:23", 3723 -> "1:02:03". */
 export function clock(total: number) {
@@ -62,14 +66,23 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
   );
 }
 
+/**
+ * A slide picture that never waits: the small picture (already loaded for the slide grid) shows
+ * at once, and the sharp one fades in over it as soon as it has loaded.
+ */
 function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string | null; className: string }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [slide?.thumb]);
+  const [sharp, setSharp] = useState(false);
+  useEffect(() => { setFailed(false); setSharp(false); }, [slide?.thumb]);
   return (
     <figure className={className}>
-      {slide?.thumb && !failed
-        ? <img src={slide.thumb} alt={text ?? ''} onError={() => setFailed(true)} />
-        : <div className="slide-text">{text || '—'}</div>}
+      {slide?.thumb && !failed ? (
+        <>
+          {slide.thumb.startsWith('/api/') && <img className="quick" src={small(slide.thumb)} alt="" />}
+          <img key={slide.thumb} className={`sharp${sharp ? ' loaded' : ''}`} src={slide.thumb} alt={text ?? ''}
+            onLoad={() => setSharp(true)} onError={() => setFailed(true)} />
+        </>
+      ) : <div className="slide-text">{text || '—'}</div>}
       {slide && (slide.group || slide.label) && (
         <figcaption style={{ borderColor: slide.color ?? undefined }}>{slide.label || slide.group}</figcaption>
       )}
@@ -92,9 +105,6 @@ function MediaImage({ m }: { m: MediaPlayback }) {
 
 const SHOW_SLIDES = 'dashboard-show-slides';
 
-/** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
-const small = (url: string) => (url.startsWith('/api/') ? `${url}${url.includes('?') ? '&' : '?'}size=small` : url);
-
 export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv?: boolean }) {
   // When this update arrived, so playing media can count down smoothly between updates.
   const sampledAt = useRef(Date.now());
@@ -116,14 +126,35 @@ export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv
   const media = pp.media ?? [];
   // A video played from the media bin (no slide presentation): show it as the live picture.
   const liveVideo = media.find((m) => m.layer === 'presentation' && !m.audioOnly);
+  // Load the next slide's sharp picture ahead, so it's ready when the slide changes.
+  useEffect(() => {
+    if (next?.thumb) new Image().src = next.thumb;
+  }, [next?.thumb]);
   // ProPresenter reports 00:00:00 when no video is playing: only show a running countdown.
   const showCountdown = !!pp.videoCountdown && /[1-9]/.test(pp.videoCountdown)
     && !media.some((m) => m.playing && m.length !== null);
 
+  const grid = (
+    <ol className="slide-grid">
+      {slides.map((s, i) => (
+        <li key={i} className={i === idx ? 'live' : i === (idx ?? -2) + 1 ? 'upcoming' : ''}>
+          {s.thumb ? <img src={small(s.thumb)} alt="" loading={tv ? undefined : 'lazy'} /> : <div className="slide-text small">{s.text || '—'}</div>}
+          <span className="slide-tag" style={{ background: s.color ?? undefined }}>{i + 1}{s.label || s.group ? ` ${s.label || s.group}` : ''}</span>
+        </li>
+      ))}
+    </ol>
+  );
+
   return (
     <>
       <p className="muted">{pp.presentation ?? 'No active presentation'}
-        {idx !== null && pp.slideCount ? ` · slide ${idx + 1}/${pp.slideCount}` : ''}</p>
+        {idx !== null && pp.slideCount ? ` · slide ${idx + 1}/${pp.slideCount}` : ''}
+        {pp.health === 'ok' && (
+          <span className="pp-feed" title={pp.streaming ? 'ProPresenter sends changes the moment they happen' : 'ProPresenter is checked every second'}>
+            {pp.streaming ? ' · ⚡ instant updates' : ' · updates every second'}
+          </span>
+        )}
+      </p>
 
       <div className="pp-now">
         {!current && liveVideo
@@ -149,20 +180,16 @@ export function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv
         </ul>
       )}
 
-      {/* The slide grid is for operators; a TV shows the live and next slides only. */}
+      {/* On a TV the slide grid fills the rest of the card and keeps the live slide in view. */}
+      {slides.length > 0 && tv && (
+        <div className="pp-slides tv-grid">
+          <AutoScroll enabled focus=".slide-grid li.live">{grid}</AutoScroll>
+        </div>
+      )}
       {slides.length > 0 && !tv && (
         <div className="pp-slides">
           <button className="link" onClick={toggleSlides}>{showSlides ? 'Hide' : 'Show'} all slides ({slides.length})</button>
-          {showSlides && (
-            <ol className="slide-grid">
-              {slides.map((s, i) => (
-                <li key={i} className={i === idx ? 'live' : i === (idx ?? -2) + 1 ? 'upcoming' : ''}>
-                  {s.thumb ? <img src={small(s.thumb)} alt="" loading="lazy" /> : <div className="slide-text small">{s.text || '—'}</div>}
-                  <span className="slide-tag" style={{ background: s.color ?? undefined }}>{i + 1}{s.label || s.group ? ` ${s.label || s.group}` : ''}</span>
-                </li>
-              ))}
-            </ol>
-          )}
+          {showSlides && grid}
         </div>
       )}
     </>

@@ -89,6 +89,8 @@ export interface ProPresenterState {
   media?: MediaPlayback[];
   /** ProPresenter's own video countdown (time left in the playing video), e.g. "00:01:23". */
   videoCountdown?: string | null;
+  /** Whether ProPresenter's instant update feed is connected (otherwise it's checked every second). */
+  streaming?: boolean;
   error?: string;
 }
 

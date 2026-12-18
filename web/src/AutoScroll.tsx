@@ -1,58 +1,65 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
-const SPEED = 24; // px per second while scrolling down
-const PAUSE = 6000; // ms at the top and at the bottom
+const PAGE_TIME = 10_000; // ms each page stays still
+const OVERLAP = 48; // px of the previous page kept in view after a page turn
 
 /**
- * On a TV nobody can scroll: when the content is taller than the space, it scrolls through
- * slowly by itself (pausing at the top and bottom). With `focus` (a CSS selector) and a matching
- * element, it keeps that element in view instead, e.g. the live service item.
+ * On a TV nobody can scroll: when the content is taller than the space, it shows one page at a
+ * time and glides to the next every 10 seconds, back to the top after the last. The glide is a
+ * GPU transform with easing, so it stays smooth on a TV. With `focus` (a CSS selector) and a
+ * matching element, it keeps that element in view instead (e.g. the live service item or slide).
  */
 export function AutoScroll({ enabled, focus, children }: { enabled: boolean; focus?: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) return;
-    let raf = 0;
-    let pos = el.scrollTop; // float position: scrollTop alone would round away slow steps
-    let phase: 'top' | 'down' | 'bottom' | 'up' = 'top';
-    let until = performance.now() + PAUSE;
-    let last = performance.now();
+    const box = outer.current;
+    const content = inner.current;
+    if (!enabled || !box || !content) {
+      if (content) content.style.transform = '';
+      box?.classList.remove('scrolled');
+      return;
+    }
+    let offset = 0;
+    let pageShownAt = Date.now();
 
-    const step = (now: number) => {
-      const dt = Math.min(0.25, (now - last) / 1000);
-      last = now;
-      const max = el.scrollHeight - el.clientHeight;
-      const target = focus ? (el.querySelector(focus) as HTMLElement | null) : null;
-      if (max <= 1) {
-        pos = 0;
-        phase = 'top';
-        until = now + PAUSE;
-      } else if (target) {
-        // Keep the focused element a quarter of the way down.
-        const offset = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-        const want = Math.max(0, Math.min(max, offset - el.clientHeight * 0.25));
-        pos += (want - pos) * Math.min(1, dt * 3);
-        phase = 'top';
-        until = now + PAUSE;
-      } else if (phase === 'top') {
-        if (now > until) phase = 'down';
-      } else if (phase === 'down') {
-        pos = Math.min(max, pos + SPEED * dt);
-        if (pos >= max) { phase = 'bottom'; until = now + PAUSE; }
-      } else if (phase === 'bottom') {
-        if (now > until) phase = 'up';
-      } else {
-        pos = Math.max(0, pos - SPEED * 8 * dt);
-        if (pos <= 0) { phase = 'top'; until = now + PAUSE; }
-      }
-      el.scrollTop = pos;
-      raf = requestAnimationFrame(step);
+    const moveTo = (y: number) => {
+      const rounded = Math.round(y);
+      if (rounded === offset) return;
+      offset = rounded;
+      content.style.transform = `translate3d(0, ${-offset}px, 0)`;
+      box.classList.toggle('scrolled', offset > 0); // fade the top edge too while scrolled down
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+
+    const tick = () => {
+      const max = Math.max(0, content.scrollHeight - box.clientHeight);
+      if (max <= 1) { moveTo(0); return; }
+      const target = focus ? (content.querySelector(focus) as HTMLElement | null) : null;
+      if (target) {
+        // Keep the focused element a quarter of the way down; only move when it would leave
+        // the comfortable middle of the view, so it doesn't twitch on every change.
+        const top = target.getBoundingClientRect().top - content.getBoundingClientRect().top;
+        const want = Math.max(0, Math.min(max, top - box.clientHeight * 0.25));
+        const inView = top - offset >= box.clientHeight * 0.1 && top - offset + target.offsetHeight <= box.clientHeight * 0.85;
+        if (!inView || offset > max) moveTo(want);
+        pageShownAt = Date.now();
+        return;
+      }
+      if (offset > max) moveTo(max);
+      if (Date.now() - pageShownAt < PAGE_TIME) return;
+      pageShownAt = Date.now();
+      moveTo(offset >= max ? 0 : Math.min(max, offset + box.clientHeight - OVERLAP));
+    };
+
+    tick();
+    const t = setInterval(tick, 500);
+    return () => clearInterval(t);
   }, [enabled, focus]);
 
-  return <div ref={ref} className={`autoscroll${enabled ? ' on' : ''}`}>{children}</div>;
+  return (
+    <div ref={outer} className={`autoscroll${enabled ? ' on' : ''}`}>
+      <div ref={inner} className="autoscroll-inner">{children}</div>
+    </div>
+  );
 }

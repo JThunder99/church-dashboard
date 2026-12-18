@@ -11,8 +11,10 @@ import { useAppInfo } from './useAppInfo';
 import { useTvMode } from './useTvMode';
 import { AutoScroll } from './AutoScroll';
 
-function Card({ title, health, error, wide, tv, focus, style, children }: {
-  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string; style?: CSSProperties; children: ReactNode;
+function Card({ title, health, error, wide, tv, focus, scroll = true, style, children }: {
+  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string;
+  /** false: the card arranges its own content on a TV (ProPresenter keeps its slides fixed). */
+  scroll?: boolean; style?: CSSProperties; children: ReactNode;
 }) {
   return (
     <section className={`card${wide ? ' wide' : ''}`} style={style}>
@@ -21,7 +23,7 @@ function Card({ title, health, error, wide, tv, focus, style, children }: {
         <span className={`pill ${health}`}>{health}</span>
       </header>
       {error && <p className="error">{error}</p>}
-      <AutoScroll enabled={tv} focus={focus}>{children}</AutoScroll>
+      <AutoScroll enabled={tv && scroll} focus={focus}>{children}</AutoScroll>
     </section>
   );
 }
@@ -150,7 +152,7 @@ export function App() {
           })}
         </Card>}
 
-        {show.pp && <Card title="ProPresenter" health={pp.health} error={pp.error} wide tv={tv} style={layout?.area.pp}>
+        {show.pp && <Card title="ProPresenter" health={pp.health} error={pp.error} wide tv={tv} scroll={false} style={layout?.area.pp}>
           <ProPresenterCard pp={pp} tv={tv} />
         </Card>}
 

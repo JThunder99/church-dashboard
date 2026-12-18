@@ -25,7 +25,7 @@ export function cssColor(c: any): string | null {
 }
 
 /** Flattens the active presentation's groups into its slides, with thumbnail URLs. */
-export function presentationSlides(active: any): { uuid: string | null; slides: ProSlide[] } {
+export function presentationSlides(active: any): { uuid: string | null; version: string; slides: ProSlide[] } {
   const p = active?.presentation;
   const uuid: string | null = p?.id?.uuid ?? null;
   const groups: any[] = Array.isArray(p?.groups) ? p.groups : [];
@@ -43,7 +43,7 @@ export function presentationSlides(active: any): { uuid: string | null; slides: 
       });
     }
   }
-  return { uuid, slides };
+  return { uuid, version, slides };
 }
 
 /** What ProPresenter has loaded on a transport layer, from /transport/{layer}/current and /time. */
@@ -119,6 +119,7 @@ export function splitUpdates(buffer: string): { updates: { url: string; data: un
  */
 class ProStream {
   connected = false;
+  private warned = false;
   private req?: http.ClientRequest;
   private closed = false;
   private backoff = 2000;
@@ -142,10 +143,13 @@ class ProStream {
     req.on('socket', (sock) => sock.setKeepAlive(true, 10_000));
     req.on('response', (res) => {
       if (res.statusCode !== 200) {
+        if (this.connected || !this.warned) console.warn(`[propresenter] instant updates not available (HTTP ${res.statusCode}); checking every second instead`);
+        this.warned = true;
         res.resume();
         this.retry(60_000); // not offered by this ProPresenter: polling covers it; check again later
         return;
       }
+      if (!this.connected) console.log(`[propresenter] instant updates connected (${this.host}:${this.port})`);
       this.connected = true;
       this.backoff = 2000;
       let buffer = '';
@@ -248,7 +252,9 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
       optional('/media/playlist/active'),
       ...LAYERS.flatMap((l) => [optional(`/transport/${l}/current`), optional(`/transport/${l}/time`)]),
     ]);
-    const { slides } = presentationSlides(active);
+    const { uuid: presUuid, version, slides } = presentationSlides(active);
+    const index = idx?.presentation_index?.index ?? null;
+    prefetchSlides(presUuid, version, slides.length, index ?? 0);
     const media = LAYERS
       .map((l, i) => {
         const m = mediaFor(l, transport[i * 2], transport[i * 2 + 1], activeMedia);
@@ -265,6 +271,7 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
       timers: liveTimers() ?? mapTimers(timers),
       slides,
       media,
+      streaming: !!stream?.connected,
       videoCountdown: typeof countdown === 'string' ? countdown : typeof countdown?.time === 'string' ? countdown.time : null,
     };
   } catch (err) {
@@ -317,22 +324,89 @@ export class LoopWatcher {
 
 const loops = new LoopWatcher();
 
+// ---------- slide pictures ----------
+
 /**
- * Slide and media thumbnails, fetched from ProPresenter so screens on other devices don't need
- * to reach it directly.
+ * ProPresenter draws a slide picture when asked, which can take a second or more. Pictures are
+ * kept here (by presentation, slide and size; the URL's ?v= changes when the slides change), and
+ * when a presentation opens every slide is fetched ahead, so a slide change only has to show a
+ * picture that's already here.
+ */
+type Picture = { type: string; data: Buffer };
+const pictures = new Map<string, Picture>(); // oldest first
+const pending = new Map<string, Promise<Picture | null>>();
+const MAX_PICTURE_BYTES = 80_000_000;
+let pictureBytes = 0;
+
+function remember(key: string, pic: Picture) {
+  const old = pictures.get(key);
+  if (old) { pictureBytes -= old.data.length; pictures.delete(key); }
+  pictures.set(key, pic);
+  pictureBytes += pic.data.length;
+  for (const [k, p] of pictures) {
+    if (pictureBytes <= MAX_PICTURE_BYTES) break;
+    pictures.delete(k);
+    pictureBytes -= p.data.length;
+  }
+}
+
+/** A picture from ProPresenter (path under /v1), from the store when we have it. */
+async function picture(path: string, key = path): Promise<Picture | null> {
+  const have = pictures.get(key);
+  if (have) { pictures.delete(key); pictures.set(key, have); return have; } // most recently used last
+  const inFlight = pending.get(key);
+  if (inFlight) return inFlight;
+  const { host, port = 50001 } = config.propresenter;
+  if (!host) return null;
+  const p = (async () => {
+    try {
+      const r = await fetch(`http://${host}:${port}/v1${path}`, { signal: AbortSignal.timeout(6000) });
+      if (!r.ok) return null;
+      const pic = { type: r.headers.get('content-type') ?? 'image/png', data: Buffer.from(await r.arrayBuffer()) };
+      remember(key, pic);
+      return pic;
+    } catch {
+      return null;
+    } finally {
+      pending.delete(key);
+    }
+  })();
+  pending.set(key, p);
+  return p;
+}
+
+const slidePath = (uuid: string, index: number, size: 'small' | 'large') =>
+  `/presentation/${uuid}/thumbnail/${index}?quality=${size === 'small' ? 240 : 640}&thumbnail_type=png`;
+const slideKey = (uuid: string, index: number, size: 'small' | 'large', version: string) =>
+  `${uuid}/${index}/${size}/${version}`;
+
+let prefetched = '';
+
+/** Fetches every slide's pictures for a presentation in the background, live slide first. */
+export function prefetchSlides(uuid: string | null, version: string, count: number, from: number) {
+  if (!uuid || !count || prefetched === `${uuid}/${version}`) return;
+  prefetched = `${uuid}/${version}`;
+  const order = Array.from({ length: count }, (_, i) => (from + i) % count);
+  let next = 0;
+  const worker = async () => {
+    while (next < order.length && prefetched === `${uuid}/${version}`) {
+      const i = order[next++];
+      await picture(slidePath(uuid, i, 'large'), slideKey(uuid, i, 'large', version));
+      await picture(slidePath(uuid, i, 'small'), slideKey(uuid, i, 'small', version));
+    }
+  };
+  void Promise.all([worker(), worker()]); // two at a time, to keep ProPresenter responsive
+}
+
+/**
+ * Slide and media pictures, fetched from ProPresenter by the server, so screens on other devices
+ * don't need to reach it.
  */
 export async function proPresenterRoutes(app: FastifyInstance) {
-  const image = async (path: string, reply: any) => {
-    const { host, port = 50001 } = config.propresenter;
-    if (!host) return reply.code(404).send();
-    try {
-      const r = await fetch(`http://${host}:${port}/v1${path}`, { signal: AbortSignal.timeout(4000) });
-      if (!r.ok) return reply.code(404).send();
-      reply.header('Cache-Control', 'public, max-age=600');
-      return reply.type(r.headers.get('content-type') ?? 'image/jpeg').send(Buffer.from(await r.arrayBuffer()));
-    } catch {
-      return reply.code(504).send();
-    }
+  const send = (pic: Picture | null, reply: any) => {
+    if (!pic) return reply.code(404).send();
+    reply.header('Cache-Control', 'public, max-age=600');
+    return reply.type(pic.type).send(pic.data);
   };
   const okId = (s: string) => /^[0-9A-Za-z-]{1,64}$/.test(s);
 
@@ -341,12 +415,14 @@ export async function proPresenterRoutes(app: FastifyInstance) {
     if (!okId(uuid) || !/^\d{1,4}$/.test(index)) return reply.code(400).send();
     // PNG keeps transparent slides (lyrics over a background video) transparent instead of a
     // checkerboard. Small pictures for the slide grid, larger for the live slide.
-    const size = (req.query as { size?: string }).size === 'small' ? 240 : 640;
-    return image(`/presentation/${uuid}/thumbnail/${index}?quality=${size}&thumbnail_type=png`, reply);
+    const q = req.query as { size?: string; v?: string };
+    const size = q.size === 'small' ? 'small' : 'large';
+    const version = typeof q.v === 'string' ? q.v.slice(0, 16) : '';
+    return send(await picture(slidePath(uuid, Number(index), size), slideKey(uuid, Number(index), size, version)), reply);
   });
   app.get('/api/propresenter/media-thumbnail/:uuid', async (req, reply) => {
     const { uuid } = req.params as { uuid: string };
     if (!okId(uuid)) return reply.code(400).send();
-    return image(`/media/${uuid}/thumbnail?quality=480`, reply);
+    return send(await picture(`/media/${uuid}/thumbnail?quality=480`), reply);
   });
 }
