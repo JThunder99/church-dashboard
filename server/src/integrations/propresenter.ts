@@ -205,19 +205,85 @@ export function proPresenterStreaming(): boolean {
 const mapTimers = (timers: unknown): ProPresenterState['timers'] =>
   (Array.isArray(timers) ? timers : []).map((t: any) => ({ name: t.id?.name ?? 'Timer', time: String(t.time ?? '') }));
 
+/**
+ * The latest values ProPresenter streamed, with when they arrived. They go to screens straight
+ * away (patchFromStream), without waiting for a full re-read of ProPresenter.
+ */
+const live: {
+  slide?: { at: number; data: any };
+  index?: { at: number; value: number | null };
+  presentation?: { at: number; data: any };
+} = {};
+let lastReadStarted = 0;
+
+/** Overlays streamed values that arrived after `since` onto a ProPresenter state. */
+function withLive(s: ProPresenterState, since: number): ProPresenterState {
+  if (s.health !== 'ok') return s;
+  const out = { ...s };
+  if (live.presentation && live.presentation.at > since) {
+    const d = live.presentation.data;
+    const { uuid, version, slides } = presentationSlides(d?.presentation ? d : { presentation: d });
+    out.presentation = (d?.presentation ?? d)?.id?.name ?? null;
+    out.slides = slides;
+    out.slideCount = slides.length || null;
+    prefetchSlides(uuid, version, slides.length, live.index?.value ?? 0);
+  }
+  if (live.index && live.index.at > since) out.slideIndex = live.index.value;
+  if (live.slide && live.slide.at > since) {
+    out.currentText = live.slide.data?.current?.text ?? null;
+    out.nextText = live.slide.data?.next?.text ?? null;
+  }
+  return out;
+}
+
+/** The last ProPresenter state with anything streamed since the last full read put on top. */
+export function patchFromStream(s: ProPresenterState): ProPresenterState {
+  return withLive(s, lastReadStarted);
+}
+
 function ensureStream(host: string, port: number) {
   if (stream && stream.host === host && stream.port === port) return;
   stream?.close();
   streamTimers = null;
+  delete live.slide; delete live.index; delete live.presentation;
   stream = new ProStream(host, port, (url, data) => {
+    const at = Date.now();
     if (url.includes('timers/current')) {
-      streamTimers = { at: Date.now(), timers: mapTimers(data) };
+      streamTimers = { at, timers: mapTimers(data) };
       for (const cb of listeners) cb('timers');
-    } else {
-      for (const cb of listeners) cb('changed');
+      return;
     }
+    if (url.includes('status/slide')) live.slide = { at, data };
+    else if (url.includes('presentation/slide_index')) live.index = { at, value: (data as any)?.presentation_index?.index ?? null };
+    else if (url.includes('presentation/current')) live.presentation = { at, data };
+    for (const cb of listeners) cb('changed');
   });
 }
+
+/**
+ * The active presentation (every slide's text and labels) can take ProPresenter a second or more
+ * to send. It's kept here and re-read in the background, so slide changes never wait for it.
+ */
+let presentationCache: { key: string; data: any; version: string } | null = null;
+let presentationReading = false;
+
+function readPresentation(get: (p: string, timeout?: number) => Promise<any>, key: string): Promise<void> {
+  if (presentationReading) return Promise.resolve();
+  presentationReading = true;
+  return get('/presentation/active', 8000)
+    .then((data) => {
+      const version = presentationSlides(data).version;
+      const changed = !presentationCache || presentationCache.key !== key || presentationCache.version !== version;
+      presentationCache = { key, data, version };
+      if (changed) for (const cb of listeners) cb('changed');
+    })
+    .catch(() => {})
+    .finally(() => { presentationReading = false; });
+}
+
+/** Requests to ProPresenter slower than this are logged (at most every 10 minutes each). */
+const SLOW_MS = 800;
+const slowLogged = new Map<string, number>();
 
 /** Reads ProPresenter 7's local network API (Settings > Network > Enable Network). */
 export async function fetchProPresenter(): Promise<ProPresenterState> {
@@ -230,8 +296,16 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
   ensureStream(host, port);
   const base = `http://${host}:${port}/v1`;
   // ProPresenter answers some requests with an empty body (e.g. nothing on screen): treat that as null.
-  const get = async (p: string): Promise<any> => {
-    const r = await fetch(base + p, { signal: AbortSignal.timeout(2000) });
+  const started = Date.now();
+  const get = async (p: string, timeout = 2000): Promise<any> => {
+    const t0 = Date.now();
+    const r = await fetch(base + p, { signal: AbortSignal.timeout(timeout) }).finally(() => {
+      const ms = Date.now() - t0;
+      if (ms > SLOW_MS && Date.now() - (slowLogged.get(p) ?? 0) > 600_000) {
+        slowLogged.set(p, Date.now());
+        console.warn(`[propresenter] ${p} took ${ms} ms`);
+      }
+    });
     if (!r.ok) throw new Error(`ProPresenter answered ${r.status} for ${p}`);
     const text = await r.text();
     if (!text.trim()) return null;
@@ -242,10 +316,15 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
     }
   };
   try {
-    const optional = (p: string) => get(p).catch(() => null);
-    const [slide, active, timers, idx, countdown, activeMedia, ...transport] = await Promise.all([
+    // Extras that don't change the slide shown: a short timeout, so a slow one can't hold up the rest.
+    const optional = (p: string) => get(p, 1200).catch(() => null);
+    // The presentation: from the last read (re-read in the background), or waited for only the first time.
+    const presKey = `${host}:${port}`;
+    if (!presentationCache || presentationCache.key !== presKey) await readPresentation(get, presKey);
+    else void readPresentation(get, presKey);
+    const active = presentationCache?.key === presKey ? presentationCache.data : null;
+    const [slide, timers, idx, countdown, activeMedia, ...transport] = await Promise.all([
       get('/status/slide'),
-      optional('/presentation/active'),
       optional('/timers/current'),
       optional('/presentation/slide_index'),
       optional('/timer/video_countdown'),
@@ -261,7 +340,7 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
         return m && loops.observe(`${l}:${transport[i * 2]?.uuid ?? m.name}`, m);
       })
       .filter((m): m is MediaPlayback => !!m);
-    return {
+    const result: ProPresenterState = {
       health: 'ok',
       presentation: active?.presentation?.id?.name ?? null,
       slideIndex: idx?.presentation_index?.index ?? null,
@@ -274,6 +353,10 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
       streaming: !!stream?.connected,
       videoCountdown: typeof countdown === 'string' ? countdown : typeof countdown?.time === 'string' ? countdown.time : null,
     };
+    // Anything streamed while this read was under way is newer than what the read returned.
+    const fresh = withLive(result, started);
+    lastReadStarted = started;
+    return fresh;
   } catch (err) {
     return { health: 'error', ...empty, error: describe(err, host, port) };
   }

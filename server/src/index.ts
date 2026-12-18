@@ -11,7 +11,7 @@ import { appUpdateRoutes } from './appUpdates.js';
 import type { Branding, DashboardState, PlanSelection, PlansResponse } from './types.js';
 import { fetchLive, fetchPlanningCenter, listUpcomingPlans } from './integrations/planningCenter.js';
 import { mockPlans } from './integrations/mockData.js';
-import { fetchProPresenter, liveTimers, onProPresenterUpdate, proPresenterRoutes, proPresenterStreaming } from './integrations/propresenter.js';
+import { fetchProPresenter, liveTimers, onProPresenterUpdate, patchFromStream, proPresenterRoutes, proPresenterStreaming } from './integrations/propresenter.js';
 import { fetchMixer, onMixerChange } from './integrations/mixer.js';
 import { fetchMics } from './integrations/shure.js';
 import { mockState } from './integrations/mock.js';
@@ -116,7 +116,11 @@ function startPolling() {
   refreshAll = () => { pco(); pp(); mixer(); mics(); };
 
   onProPresenterUpdate((kind) => {
-    if (kind === 'changed') pp();
+    if (kind === 'changed') {
+      // Show what ProPresenter just sent right away; the full re-read follows in the background.
+      if (parts.propresenter) { parts.propresenter = patchFromStream(parts.propresenter); scheduleSend(); }
+      pp();
+    }
     else if (parts.propresenter) {
       const timers = liveTimers();
       if (timers) { parts.propresenter = { ...parts.propresenter, timers }; scheduleSend(); }
