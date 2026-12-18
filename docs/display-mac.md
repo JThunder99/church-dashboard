@@ -7,7 +7,7 @@ switched on, or the power comes back after a cut, it starts up, logs in and show
 
 ## 1. Install Church Dashboard Display
 
-The display Mac gets **Church Dashboard Display**, a small viewer-only app with no server inside.
+The display Mac gets **Church Dashboard Display**, a small viewer-only app with no server inside. It runs on macOS 12 (Monterey) and later, so older Mac minis work too. (The main Church Dashboard app needs macOS 13.)
 Download `Church-Dashboard-Display-….dmg` from the same
 [releases page](https://github.com/JThunder99/church-dashboard/releases) as the main app, drag
 it to Applications and open it (the first time, macOS may need **Open Anyway** in System
@@ -39,6 +39,10 @@ Two settings only you can change (the app shows these too):
    Use a standard user without access to anything sensitive, since anyone at the Mac is logged in.
 2. **No password on wake**: System Settings → Lock Screen → **Require password after screen
    saver begins or display is turned off** → Never.
+
+On macOS 12 (Monterey) these are in System Preferences: **Users & Groups** → click the lock →
+**Login Options** → **Automatic login**; and **Security & Privacy** → **General** → turn off
+**Require password after sleep or screen saver begins**.
 
 ## 4. That's it
 

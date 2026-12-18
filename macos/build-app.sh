@@ -139,8 +139,9 @@ VZIP="Church-Dashboard-Display-$VERSION.zip"
 echo "==> Display app (universal)"
 mkdir -p "$VAPP/Contents/MacOS" "$VAPP/Contents/Resources"
 VIEWER_SOURCES=(macos/Viewer/main.swift macos/App/Display.swift macos/App/Updater.swift)
-swiftc -O -target arm64-apple-macos13  -o "$OUT/viewer-arm64" "${VIEWER_SOURCES[@]}"
-swiftc -O -target x86_64-apple-macos13 -o "$OUT/viewer-x64"   "${VIEWER_SOURCES[@]}"
+# macOS 12 (Monterey) and later: display Macs are often older Mac minis.
+swiftc -O -target arm64-apple-macos12  -o "$OUT/viewer-arm64" "${VIEWER_SOURCES[@]}"
+swiftc -O -target x86_64-apple-macos12 -o "$OUT/viewer-x64"   "${VIEWER_SOURCES[@]}"
 lipo -create -output "$VAPP/Contents/MacOS/Church Dashboard Display" "$OUT/viewer-arm64" "$OUT/viewer-x64"
 rm "$OUT/viewer-arm64" "$OUT/viewer-x64"
 sed -e "s|__VERSION__|$VERSION|" -e "s|__BUILD__|$BUILD|" -e "s|__UPDATE_FEED__|$UPDATE_FEED|" macos/Viewer/Info.plist > "$VAPP/Contents/Info.plist"

@@ -34,6 +34,40 @@ final class Logger {
     }
 }
 
+/// Start at Login. macOS 13+ uses the system's login items; macOS 12 (Monterey) gets a
+/// LaunchAgent that opens the app at login.
+enum LoginItem {
+    static var agentURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/\(Bundle.main.bundleIdentifier ?? "app.churchdashboard.Display").plist")
+    }
+
+    static var isEnabled: Bool {
+        if #available(macOS 13, *) { return SMAppService.mainApp.status == .enabled }
+        return FileManager.default.fileExists(atPath: agentURL.path)
+    }
+
+    static func set(_ on: Bool) throws {
+        if #available(macOS 13, *) {
+            try LoginItem.set(on)
+            return
+        }
+        if on {
+            let plist: [String: Any] = [
+                "Label": Bundle.main.bundleIdentifier ?? "app.churchdashboard.Display",
+                "ProgramArguments": ["/usr/bin/open", "-a", Bundle.main.bundlePath],
+                "RunAtLoad": true,
+                "LimitLoadToSessionType": "Aqua",
+            ]
+            try FileManager.default.createDirectory(at: agentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try data.write(to: agentURL, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: agentURL)
+        }
+    }
+}
+
 /// "192.168.1.20" -> http://192.168.1.20:3000/ ; "" -> nil.
 func normalizedAddress(_ raw: String) -> URL? {
     var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,7 +243,7 @@ final class ViewerDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         fullScreenItem.state = display.isShowing ? .on : .off
         fullScreenItem.isEnabled = address != nil
-        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        loginItem.state = LoginItem.isEnabled ? .on : .off
         autoUpdateItem.state = defaults.bool(forKey: "AutoUpdate") ? .on : .off
         let zoom = Int((defaults.double(forKey: "DisplayZoom") * 100).rounded())
         for z in zoomItems { z.state = z.tag == zoom ? .on : .off }
@@ -285,13 +319,13 @@ final class ViewerDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleLogin() {
-        setLoginItem(SMAppService.mainApp.status != .enabled)
+        setLoginItem(!LoginItem.isEnabled)
         refresh()
     }
 
     private func setLoginItem(_ on: Bool) {
         do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            try LoginItem.set(on)
         } catch {
             logger.log("Could not change Start at Login: \(error.localizedDescription)")
         }
@@ -311,12 +345,17 @@ final class ViewerDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let done = NSAlert()
         done.messageText = "Almost done: two settings only you can change"
-        done.informativeText = "1. Automatic login: in System Settings → Users & Groups, set “Automatically log in as” to this user. (If it's greyed out, turn off FileVault first in Privacy & Security.)\n\n2. Screen lock: in System Settings → Lock Screen, set “Require password after screen saver begins or display is turned off” to Never.\n\nStart at Login is already on, so after a restart the dashboard comes straight back full screen."
+        if #available(macOS 13, *) {
+            done.informativeText = "1. Automatic login: in System Settings → Users & Groups, set “Automatically log in as” to this user. (If it's greyed out, turn off FileVault first in Privacy & Security.)\n\n2. Screen lock: in System Settings → Lock Screen, set “Require password after screen saver begins or display is turned off” to Never.\n\nStart at Login is already on, so after a restart the dashboard comes straight back full screen."
+        } else {
+            done.informativeText = "1. Automatic login: in System Preferences → Users & Groups, click the lock, then Login Options → “Automatic login” → this user. (If it's greyed out, turn off FileVault first in Security & Privacy.)\n\n2. Screen lock: in System Preferences → Security & Privacy → General, turn off “Require password after sleep or screen saver begins”.\n\nStart at Login is already on, so after a restart the dashboard comes straight back full screen."
+        }
         done.addButton(withTitle: "Open Users & Groups")
         done.addButton(withTitle: "Done")
-        if done.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.Users-Groups-Settings.extension") {
-            NSWorkspace.shared.open(url)
+        if done.runModal() == .alertFirstButtonReturn {
+            let pane: String
+            if #available(macOS 13, *) { pane = "com.apple.Users-Groups-Settings.extension" } else { pane = "com.apple.preferences.users" }
+            if let url = URL(string: "x-apple.systempreferences:\(pane)") { NSWorkspace.shared.open(url) }
         }
     }
 
