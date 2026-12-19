@@ -67,7 +67,9 @@ final class DisplayController: NSObject, WKNavigationDelegate {
         web.allowsBackForwardNavigationGestures = false
         web.allowsMagnification = false
         web.pageZoom = zoom
-        web.setValue(false, forKey: "drawsBackground") // dark until the page paints, not white
+        // Opaque, with a dark background until the page paints: a transparent web view makes macOS
+        // blend the whole page with the window on every frame, which stutters on older Macs.
+        if #available(macOS 12, *) { web.underPageBackgroundColor = NSColor(red: 0.06, green: 0.07, blue: 0.08, alpha: 1) }
         webView = web
 
         let screen = targetScreen()
