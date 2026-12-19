@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, token, type ChurchConfig, type ConfigView } from './api';
 import type { AppInfo } from '../../server/src/types';
+import { sanitizeConfig } from '../../server/src/configSchema';
 
 type AppInfoHook = { info: AppInfo | null; reload: () => void };
 
@@ -132,7 +133,9 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
   };
   const importConfig = async (file: File) => {
     try {
-      const imported = JSON.parse(await file.text()) as ChurchConfig;
+      // Checked and completed like a save would: a file from an older version gets defaults for
+      // anything newer, and anything invalid is dropped, so the form always works.
+      const imported = sanitizeConfig(JSON.parse(await file.text()));
       setCfg({ ...imported, church: { ...imported.church, logo: cfg.church.logo } });
       setStatus('Imported — review, then Save');
     } catch { setError("That file isn't valid JSON"); }
