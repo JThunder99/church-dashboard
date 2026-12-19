@@ -230,3 +230,12 @@ try {
   process.exit(1);
 }
 startPolling();
+
+// Watchdog: if anything keeps the server busy for over a second (so screens and the browser get
+// no answer), say so in the log, with how long it was stuck.
+let lastBeat = Date.now();
+setInterval(() => {
+  const late = Date.now() - lastBeat - 500;
+  if (late > 1000) console.warn(`[server] busy for ${(late / 1000).toFixed(1)} s without answering (event loop blocked)`);
+  lastBeat = Date.now();
+}, 500).unref();

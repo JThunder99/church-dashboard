@@ -200,8 +200,22 @@ class ProStream {
       let buffer = '';
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => {
-        const { updates, rest } = splitUpdates(buffer + chunk);
-        buffer = rest.length > 2_000_000 ? '' : rest;
+        buffer += chunk;
+        // Only look for the end of an update when this chunk could have completed one, so a
+        // large update arriving in many pieces isn't re-scanned from the start every time.
+        if (!/\n\r?\n/.test(buffer.slice(-chunk.length - 4))) {
+          if (buffer.length > 1_000_000) {
+            // A megabyte without a complete update: whatever is on this port isn't ProPresenter's
+            // update stream. Stop reading it (polling still works) and try again later.
+            console.warn(`[propresenter] ${this.host}:${this.port} sent 1 MB without a complete update; instant updates off for 5 minutes`);
+            buffer = '';
+            req.destroy();
+            this.retry(300_000);
+          }
+          return;
+        }
+        const { updates, rest } = splitUpdates(buffer);
+        buffer = rest;
         for (const u of updates) this.onUpdate(u.url, u.data);
       });
       res.on('end', () => this.retry());
@@ -302,9 +316,11 @@ function ensureStream(host: string, port: number) {
     if (url.includes('status/slide')) live.slide = { at, data };
     else if (url.includes('presentation/slide_index')) live.index = { at, value: (data as any)?.presentation_index?.index ?? null };
     else if (url.includes('presentation/current')) live.presentation = { at, data };
-    for (const cb of listeners) cb('changed');
+    // Changes arriving together (a slide change sends several) become one refresh.
+    if (!changeTimer) changeTimer = setTimeout(() => { changeTimer = null; for (const cb of listeners) cb('changed'); }, 40);
   });
 }
+let changeTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * The active presentation (every slide's text and labels) can take ProPresenter a second or more
