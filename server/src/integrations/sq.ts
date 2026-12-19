@@ -191,7 +191,11 @@ class SqLink extends EventEmitter {
         ? `The SQ at ${this.host}:${this.port} refused the connection`
         : err.code === 'EHOSTUNREACH' || err.code === 'ETIMEDOUT'
           ? `Can't reach the SQ at ${this.host}. Check its IP address in ⚙ Settings`
-          : `SQ: ${err.message}`;
+          : err.code === 'ECONNRESET' || err.code === 'EPIPE'
+            // The SQ takes one MIDI network connection at a time and drops any other.
+            ? `The SQ at ${this.host} dropped the connection. It allows one network MIDI connection at a time: `
+              + 'is another Church Dashboard server (or A&H MIDI Control) connected to it? Retrying…'
+            : `SQ: ${err.message}`;
     });
     sock.on('close', () => {
       clearInterval(this.poll);
