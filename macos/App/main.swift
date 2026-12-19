@@ -239,7 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let stableItem = NSMenuItem(title: "Stable", action: #selector(chooseChannel(_:)), keyEquivalent: "")
     private let testingItem = NSMenuItem(title: "Testing (develop builds)", action: #selector(chooseChannel(_:)), keyEquivalent: "")
 
-    private var localURL: URL { URL(string: "http://localhost:\(server.port)/")! }
+    // 127.0.0.1, not "localhost": localhost can resolve to IPv6 (::1) first, where the server
+    // doesn't listen and another app may hold the same port.
+    private var localURL: URL { URL(string: "http://127.0.0.1:\(server.port)/")! }
 
     /// Display mode: the dashboard this Mac shows full screen. A set address means another Mac's
     /// dashboard, and then this Mac runs no server of its own (it's only a display).
