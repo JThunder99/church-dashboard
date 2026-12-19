@@ -219,5 +219,14 @@ if (existsSync(webDist)) {
   } catch { /* no index.html (dev server): pages never auto-reload */ }
 }
 
-await app.listen({ port: config.port, host: '0.0.0.0' });
+try {
+  await app.listen({ port: config.port, host: '0.0.0.0' });
+} catch (err) {
+  if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+    console.error(`[server] Port ${config.port} is already in use, probably by an older copy of the dashboard server that's still running. Quit Church Dashboard and open it again (it stops leftover copies), or stop that process.`);
+  } else {
+    console.error('[server] Could not start:', err);
+  }
+  process.exit(1);
+}
 startPolling();

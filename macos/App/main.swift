@@ -45,6 +45,27 @@ final class ServerController {
         return Bundle.main.resourceURL!.appendingPathComponent("server/\(name)")
     }
 
+    /// Stops dashboard servers left running by an earlier run of the app (e.g. after a crash or an
+    /// interrupted update). One would hold port 3000, so the new server couldn't start while the
+    /// menu still showed the old one as running.
+    func stopLeftovers() {
+        let find = Process()
+        find.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        find.arguments = ["-f", "church-dashboard-server-(arm64|x64)"]
+        let out = Pipe()
+        find.standardOutput = out
+        guard (try? find.run()) != nil else { return }
+        find.waitUntilExit()
+        let pids = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .split(whereSeparator: \.isNewline).compactMap { Int32($0) }.filter { $0 != getpid() } ?? []
+        guard !pids.isEmpty else { return }
+        log("Stopping \(pids.count) leftover server process(es): \(pids.map(String.init).joined(separator: ", "))")
+        for pid in pids { kill(pid, SIGTERM) }
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline && pids.contains(where: { kill($0, 0) == 0 }) { usleep(100_000) }
+        for pid in pids where kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+    }
+
     func start() {
         stopping = false
         guard process == nil else { return }
@@ -250,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if displayOnly {
             server.log("Display only: showing \(displayURL.absoluteString); no server on this Mac")
         } else {
+            server.stopLeftovers()
             server.start()
         }
 
