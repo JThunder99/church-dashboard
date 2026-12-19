@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       # Developer ID signing and notarization, when the repository has these secrets (see
       # docs/signing.md). Without them, builds are ad-hoc signed as before.

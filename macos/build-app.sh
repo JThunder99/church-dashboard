@@ -37,7 +37,7 @@ fi
 notarize() {
   local file="$1" out
   echo "    notarizing $(basename "$file")…"
-  out=$(xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --timeout 30m --output-format json) || true
+  out=$(xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --timeout 40m --output-format json) || true
   echo "$out"
   if ! grep -q '"status" *: *"Accepted"' <<<"$out"; then
     local id; id=$(sed -nE 's/.*"id" *: *"([^"]+)".*/\1/p' <<<"$out" | head -1)
@@ -46,22 +46,7 @@ notarize() {
   fi
 }
 
-# Notarizes an app (submitted as a zip) and staples the ticket to it, so it opens offline too.
-notarize_app() {
-  local app="$1" tmpzip="$OUT/notarize-$RANDOM.zip"
-  ditto -c -k --keepParent "$app" "$tmpzip"
-  notarize "$tmpzip"
-  rm -f "$tmpzip"
-  xcrun stapler staple "$app"
-}
 
-# Signs, notarizes and staples a disk image.
-finish_dmg() {
-  local dmg="$1"
-  [[ -n "${CODESIGN_IDENTITY:-}" ]] || return 0
-  codesign --force --sign "$CODESIGN_IDENTITY" "$dmg"
-  if [[ "$NOTARIZE" == 1 ]]; then notarize "$dmg"; xcrun stapler staple "$dmg"; fi
-}
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/server"
 
@@ -102,34 +87,6 @@ fi
 "${SIGN[@]}" "$APP/Contents/Resources/server/"church-dashboard-server-*
 "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
-if [[ "$NOTARIZE" == 1 ]]; then echo "==> Notarizing"; notarize_app "$APP"; fi
-
-echo "==> Update package"
-ZIP="Church-Dashboard-$VERSION.zip"
-ditto -c -k --keepParent "$APP" "$OUT/$ZIP"
-SHA=$(shasum -a 256 "$OUT/$ZIP" | cut -d' ' -f1)
-cat > "$OUT/update.json" <<JSON
-{
-  "version": "$VERSION",
-  "build": $BUILD,
-  "url": "$UPDATE_FEED/download/$RELEASE_TAG/$ZIP",
-  "sha256": "$SHA",
-  "notesUrl": "$UPDATE_FEED/tag/$RELEASE_TAG"
-}
-JSON
-cat "$OUT/update.json"
-
-echo "==> Disk image"
-STAGE="$OUT/dmg"
-mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "Church Dashboard" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-rm -rf "$STAGE"
-finish_dmg "$DMG"
-
-du -sh "$APP" "$DMG" "$OUT/$ZIP"
-
 # ---------------------------------------------------------------------------------------------
 # Church Dashboard Display: the viewer-only app for TV Macs. No server, no web files: it shows
 # the dashboard from the Mac that runs Church Dashboard.
@@ -149,27 +106,70 @@ plutil -lint "$VAPP/Contents/Info.plist"
 cp "$APP/Contents/Resources/AppIcon.icns" "$VAPP/Contents/Resources/AppIcon.icns"
 "${SIGN[@]}" "$VAPP"
 codesign --verify --deep --strict "$VAPP"
-if [[ "$NOTARIZE" == 1 ]]; then notarize_app "$VAPP"; fi
-ditto -c -k --keepParent "$VAPP" "$OUT/$VZIP"
-VSHA=$(shasum -a 256 "$OUT/$VZIP" | cut -d' ' -f1)
-cat > "$OUT/update-display.json" <<JSON
+
+# Both apps go to Apple in one submission (one wait instead of two), then get their tickets.
+if [[ "$NOTARIZE" == 1 ]]; then
+  echo "==> Notarizing both apps"
+  NDIR="$OUT/notarize-apps"
+  rm -rf "$NDIR"; mkdir -p "$NDIR/apps"
+  ditto "$APP" "$NDIR/apps/$(basename "$APP")"
+  ditto "$VAPP" "$NDIR/apps/$(basename "$VAPP")"
+  ditto -c -k --keepParent "$NDIR/apps" "$NDIR/apps.zip"
+  notarize "$NDIR/apps.zip"
+  rm -rf "$NDIR"
+  xcrun stapler staple "$APP"
+  xcrun stapler staple "$VAPP"
+fi
+
+# In-app update packages: the stapled apps, zipped, with a manifest each.
+package() { # app, zip name, manifest name
+  ditto -c -k --keepParent "$1" "$OUT/$2"
+  local sha; sha=$(shasum -a 256 "$OUT/$2" | cut -d' ' -f1)
+  cat > "$OUT/$3" <<JSON
 {
   "version": "$VERSION",
   "build": $BUILD,
-  "url": "$UPDATE_FEED/download/$RELEASE_TAG/$VZIP",
-  "sha256": "$VSHA",
+  "url": "$UPDATE_FEED/download/$RELEASE_TAG/$2",
+  "sha256": "$sha",
   "notesUrl": "$UPDATE_FEED/tag/$RELEASE_TAG"
 }
 JSON
-cat "$OUT/update-display.json"
-mkdir -p "$STAGE"
-cp -R "$VAPP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "Church Dashboard Display" -srcfolder "$STAGE" -ov -format UDZO "$VDMG" >/dev/null
-rm -rf "$STAGE"
-finish_dmg "$VDMG"
+  cat "$OUT/$3"
+}
+echo "==> Update packages"
+ZIP="Church-Dashboard-$VERSION.zip"
+package "$APP" "$ZIP" update.json
+package "$VAPP" "$VZIP" update-display.json
 
-du -sh "$VAPP" "$VDMG" "$OUT/$VZIP"
+echo "==> Disk images"
+make_dmg() { # app, dmg, volume name
+  local stage="$OUT/dmg-stage"
+  rm -rf "$stage"; mkdir -p "$stage"
+  cp -R "$1" "$stage/"
+  ln -s /Applications "$stage/Applications"
+  hdiutil create -volname "$3" -srcfolder "$stage" -ov -format UDZO "$2" >/dev/null
+  rm -rf "$stage"
+  if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then codesign --force --sign "$CODESIGN_IDENTITY" "$2"; fi
+}
+make_dmg "$APP" "$DMG" "Church Dashboard"
+make_dmg "$VAPP" "$VDMG" "Church Dashboard Display"
+
+# Both disk images are notarized at the same time.
+if [[ "$NOTARIZE" == 1 ]]; then
+  echo "==> Notarizing both disk images"
+  notarize "$DMG" > "$OUT/notarize-dmg.log" 2>&1 & P1=$!
+  notarize "$VDMG" > "$OUT/notarize-vdmg.log" 2>&1 & P2=$!
+  S1=0; S2=0
+  wait "$P1" || S1=$?
+  wait "$P2" || S2=$?
+  cat "$OUT/notarize-dmg.log" "$OUT/notarize-vdmg.log"
+  rm -f "$OUT/notarize-dmg.log" "$OUT/notarize-vdmg.log"
+  if [[ $S1 != 0 || $S2 != 0 ]]; then echo "!! Disk image notarization failed"; exit 1; fi
+  xcrun stapler staple "$DMG"
+  xcrun stapler staple "$VDMG"
+fi
+
+du -sh "$APP" "$DMG" "$OUT/$ZIP" "$VAPP" "$VDMG" "$OUT/$VZIP"
 if [[ "$NOTARIZE" == 1 ]]; then
   echo "==> Gatekeeper check"
   spctl --assess --type execute --verbose "$APP" "$VAPP"
