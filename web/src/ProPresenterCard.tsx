@@ -71,16 +71,21 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
  * at once, and the sharp one fades in over it as soon as it has loaded.
  */
 function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string | null; className: string }) {
-  const [failed, setFailed] = useState(false);
-  const [sharp, setSharp] = useState(false);
-  useEffect(() => { setFailed(false); setSharp(false); }, [slide?.thumb]);
+  // Which pictures have loaded / failed, by address. (A yes/no reset on every slide change could
+  // miss a picture that loads instantly from memory, leaving the small one showing.)
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const thumb = slide?.thumb ?? null;
+  const failed = !!thumb && failedSrc === thumb;
+  const sharp = !!thumb && loaded === thumb;
   return (
     <figure className={className}>
-      {slide?.thumb && !failed ? (
+      {thumb && !failed ? (
         <>
-          {slide.thumb.startsWith('/api/') && <img className="quick" src={small(slide.thumb)} alt="" />}
-          <img key={slide.thumb} className={`sharp${sharp ? ' loaded' : ''}`} src={slide.thumb} alt={text ?? ''}
-            onLoad={() => setSharp(true)} onError={() => setFailed(true)} />
+          {thumb.startsWith('/api/') && <img className="quick" src={small(thumb)} alt="" />}
+          <img key={thumb} className={`sharp${sharp ? ' loaded' : ''}`} src={thumb} alt={text ?? ''}
+            ref={(img) => { if (img?.complete && img.naturalWidth > 0 && loaded !== thumb) setLoaded(thumb); }}
+            onLoad={() => setLoaded(thumb)} onError={() => setFailedSrc(thumb)} />
         </>
       ) : <div className="slide-text">{text || '—'}</div>}
       {slide && (slide.group || slide.label) && (

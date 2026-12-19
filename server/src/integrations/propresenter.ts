@@ -481,7 +481,7 @@ const loops = new LoopWatcher();
 type Picture = { type: string; data: Buffer };
 const pictures = new Map<string, Picture>(); // oldest first
 const pending = new Map<string, Promise<Picture | null>>();
-const MAX_PICTURE_BYTES = 80_000_000;
+const MAX_PICTURE_BYTES = 200_000_000; // sharp TV-size pictures: a few long presentations' worth
 let pictureBytes = 0;
 
 function remember(key: string, pic: Picture) {
@@ -522,7 +522,7 @@ async function picture(path: string, key = path): Promise<Picture | null> {
 }
 
 const slidePath = (uuid: string, index: number, size: 'small' | 'large') =>
-  `/presentation/${uuid}/thumbnail/${index}?quality=${size === 'small' ? 240 : 640}&thumbnail_type=png`;
+  `/presentation/${uuid}/thumbnail/${index}?quality=${size === 'small' ? 240 : 1280}&thumbnail_type=png`; // large: sharp on a TV
 const slideKey = (uuid: string, index: number, size: 'small' | 'large', version: string) =>
   `${uuid}/${index}/${size}/${version}`;
 
@@ -569,6 +569,6 @@ export async function proPresenterRoutes(app: FastifyInstance) {
   app.get('/api/propresenter/media-thumbnail/:uuid', async (req, reply) => {
     const { uuid } = req.params as { uuid: string };
     if (!okId(uuid)) return reply.code(400).send();
-    return send(await picture(`/media/${uuid}/thumbnail?quality=480`), reply);
+    return send(await picture(`/media/${uuid}/thumbnail?quality=1280`), reply);
   });
 }
