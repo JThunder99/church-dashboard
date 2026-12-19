@@ -9,10 +9,10 @@ import { useDashboard } from './useDashboard';
 import { useBranding } from './useBranding';
 import { useAppInfo } from './useAppInfo';
 import { useTvMode } from './useTvMode';
-import { AutoScroll } from './AutoScroll';
+import { AutoScroll, type PageChange } from './AutoScroll';
 
 function Card({ title, health, error, wide, tv, focus, scroll = true, pageChange, style, children }: {
-  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string; pageChange?: 'fade' | 'glide';
+  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string; pageChange?: PageChange;
   /** false: the card arranges its own content on a TV (ProPresenter keeps its slides fixed). */
   scroll?: boolean; style?: CSSProperties; children: ReactNode;
 }) {
@@ -153,7 +153,7 @@ export function App() {
     : { plan: true, pp: true, mixer: true, mics: true };
   if (!Object.values(show).some(Boolean)) Object.assign(show, { plan: true, pp: true, mixer: true, mics: true });
   const layout = tv ? tvGrid(show) : null;
-  const pageChange = branding.tvPageChange ?? 'fade';
+  const pageChange = branding.tvPageChange ?? 'roll';
 
   return (
     <main className={tv ? 'tv' : undefined}>

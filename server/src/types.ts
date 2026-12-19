@@ -207,5 +207,5 @@ export interface Branding {
   accentColor: string;
   logoUrl: string | null;
   /** TV layout: how a card that doesn't fit moves to its next page. */
-  tvPageChange?: 'fade' | 'glide';
+  tvPageChange?: 'roll' | 'glide' | 'fade';
 }

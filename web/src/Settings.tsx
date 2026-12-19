@@ -159,9 +159,10 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
 
       <Section title="TV layout" hint="On TVs (the Display app, or the TV layout button), a card with more than fits shows one page at a time.">
         <label>Page change
-          <select value={cfg.church.tvPageChange} onChange={(e) => set('church', { tvPageChange: e.target.value as 'fade' | 'glide' })}>
-            <option value="fade">Fade (smoothest on older Macs)</option>
-            <option value="glide">Glide</option>
+          <select value={cfg.church.tvPageChange} onChange={(e) => set('church', { tvPageChange: e.target.value as 'roll' | 'glide' | 'fade' })}>
+            <option value="roll">Slow roll, like credits (recommended)</option>
+            <option value="glide">Glide a page at a time</option>
+            <option value="fade">Fade a page at a time</option>
           </select>
         </label>
       </Section>

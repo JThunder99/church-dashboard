@@ -53,8 +53,8 @@ restart the dashboard comes straight back full screen.
 - The dashboard covers the menu bar and Dock, whichever app is in front, so nothing shows over it on the TV.
 - The TV gets the dashboard's **TV layout**: everything fits one screen, no scrolling. Cards with
   nothing set up are left out, and a card with more than fits scrolls through slowly by itself
-  (the service plan keeps the live item in view while Services LIVE runs). Pages change with a
-  quick fade, which is easiest on older Macs; ⚙ Settings → TV layout can switch it to a glide. Any browser can use
+  (the service plan keeps the live item in view while Services LIVE runs). Such a card rolls slowly
+  down and back up, like credits; ⚙ Settings → TV layout can switch to a page-by-page glide or fade. Any browser can use
   the same layout with the **TV layout** button in the top bar.
 - **Text Size** in the menu makes everything bigger for a TV across the room.
 - If the booth Mac or the network isn't up yet, the TV shows "Waiting for the dashboard" and the

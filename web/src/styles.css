@@ -204,6 +204,15 @@ main.tv .card > header { flex: none; }
 main.tv .card > .autoscroll { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .autoscroll.on.glide > .autoscroll-inner { transition: transform 1.2s cubic-bezier(.45, 0, .2, 1); will-change: transform; backface-visibility: hidden; }
 .autoscroll.on.fade > .autoscroll-inner { transition: opacity .35s ease; will-change: opacity; }
+/* Roll: a slow credits-style roll down and back up, run by the browser on the graphics chip */
+.autoscroll.on.roll > .autoscroll-inner { will-change: transform; backface-visibility: hidden; transition: transform 1.2s cubic-bezier(.45, 0, .2, 1); }
+.autoscroll.on.roll > .autoscroll-inner.rolling { transition: none; animation: tv-roll var(--roll-time, 30s) ease-in-out infinite; }
+@keyframes tv-roll {
+  0%, 12% { transform: translate3d(0, 0, 0); }
+  50%, 62% { transform: translate3d(0, var(--roll, 0px), 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .autoscroll.on.roll > .autoscroll-inner.rolling { animation-duration: calc(var(--roll-time, 30s) * 2); } }
 /* Each card is drawn on its own: a change in one never makes the browser re-lay-out another. */
 main.tv .card { contain: layout paint; }
 .autoscroll.on { flex: 1; min-height: 0; overflow: hidden; position: relative; }

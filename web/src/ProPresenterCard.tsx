@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { MediaPlayback, ProPresenterState, ProSlide } from '../../server/src/types';
-import { AutoScroll } from './AutoScroll';
+import { AutoScroll, type PageChange } from './AutoScroll';
 
 /** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
 const small = (url: string) => (url.startsWith('/api/') ? `${url}${url.includes('?') ? '&' : '?'}size=small` : url);
@@ -123,8 +123,8 @@ const SlideGrid = memo(function SlideGrid({ slides, idx, tv }: { slides: ProSlid
 }, (a, b) => a.idx === b.idx && a.tv === b.tv && a.slides.length === b.slides.length
   && a.slides.every((s, i) => s.thumb === b.slides[i].thumb && s.label === b.slides[i].label && s.color === b.slides[i].color && s.text === b.slides[i].text));
 
-export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false, pageChange = 'fade' }: {
-  pp: ProPresenterState; tv?: boolean; pageChange?: 'fade' | 'glide';
+export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false, pageChange = 'roll' }: {
+  pp: ProPresenterState; tv?: boolean; pageChange?: PageChange;
 }) {
   // When this update arrived, so playing media can count down smoothly between updates.
   const sampledAt = useRef(Date.now());
