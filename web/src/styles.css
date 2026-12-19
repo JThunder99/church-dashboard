@@ -202,7 +202,8 @@ main.tv .card { display: flex; flex-direction: column; min-height: 0; min-width:
 main.tv .card.wide { grid-column: auto; }
 main.tv .card > header { flex: none; }
 main.tv .card > .autoscroll { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.autoscroll.on > .autoscroll-inner { transition: transform 1.2s cubic-bezier(.45, 0, .2, 1); will-change: transform; backface-visibility: hidden; }
+.autoscroll.on.glide > .autoscroll-inner { transition: transform 1.2s cubic-bezier(.45, 0, .2, 1); will-change: transform; backface-visibility: hidden; }
+.autoscroll.on.fade > .autoscroll-inner { transition: opacity .35s ease; will-change: opacity; }
 /* Each card is drawn on its own: a change in one never makes the browser re-lay-out another. */
 main.tv .card { contain: layout paint; }
 .autoscroll.on { flex: 1; min-height: 0; overflow: hidden; position: relative; }

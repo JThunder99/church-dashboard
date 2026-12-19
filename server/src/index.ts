@@ -153,6 +153,7 @@ app.get('/api/branding', async (): Promise<Branding> => ({
   name: config.church.name,
   shortName: config.church.shortName,
   accentColor: config.church.accentColor,
+  tvPageChange: config.church.tvPageChange,
   logoUrl: logoPath() ? `/api/branding/logo?v=${encodeURIComponent(config.church.logo)}` : null,
 }));
 app.get('/api/branding/logo', async (_req, reply) => {

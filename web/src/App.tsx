@@ -11,8 +11,8 @@ import { useAppInfo } from './useAppInfo';
 import { useTvMode } from './useTvMode';
 import { AutoScroll } from './AutoScroll';
 
-function Card({ title, health, error, wide, tv, focus, scroll = true, style, children }: {
-  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string;
+function Card({ title, health, error, wide, tv, focus, scroll = true, pageChange, style, children }: {
+  title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string; pageChange?: 'fade' | 'glide';
   /** false: the card arranges its own content on a TV (ProPresenter keeps its slides fixed). */
   scroll?: boolean; style?: CSSProperties; children: ReactNode;
 }) {
@@ -23,7 +23,7 @@ function Card({ title, health, error, wide, tv, focus, scroll = true, style, chi
         <span className={`pill ${health}`}>{health}</span>
       </header>
       {error && <p className="error">{error}</p>}
-      <AutoScroll enabled={tv && scroll} focus={focus}>{children}</AutoScroll>
+      <AutoScroll enabled={tv && scroll} focus={focus} mode={pageChange}>{children}</AutoScroll>
     </section>
   );
 }
@@ -153,6 +153,7 @@ export function App() {
     : { plan: true, pp: true, mixer: true, mics: true };
   if (!Object.values(show).some(Boolean)) Object.assign(show, { plan: true, pp: true, mixer: true, mics: true });
   const layout = tv ? tvGrid(show) : null;
+  const pageChange = branding.tvPageChange ?? 'fade';
 
   return (
     <main className={tv ? 'tv' : undefined}>
@@ -179,19 +180,19 @@ export function App() {
         <div className="alarm" role="alert">MAIN LR IS MUTED</div>
       )}
       <div className="grid" style={layout?.grid}>
-        {show.plan && <Card title="Service Plan" health={pco.health} error={pco.error} tv={tv} focus=".plan > li.live" style={layout?.area.plan}>
+        {show.plan && <Card title="Service Plan" health={pco.health} error={pco.error} tv={tv} pageChange={pageChange} focus=".plan > li.live" style={layout?.area.plan}>
           <PlanBody pco={pco} tv={tv} />
         </Card>}
 
-        {show.pp && <Card title="ProPresenter" health={pp.health} error={pp.error} wide tv={tv} scroll={false} style={layout?.area.pp}>
-          <ProPresenterCard pp={pp} tv={tv} />
+        {show.pp && <Card title="ProPresenter" health={pp.health} error={pp.error} wide tv={tv} pageChange={pageChange} scroll={false} style={layout?.area.pp}>
+          <ProPresenterCard pp={pp} tv={tv} pageChange={pageChange} />
         </Card>}
 
-        {show.mixer && <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error} tv={tv} style={layout?.area.mixer}>
+        {show.mixer && <Card title={`Mixer${mixer.model ? ` · ${mixer.model}` : ''}`} health={mixer.health} error={mixer.error} tv={tv} pageChange={pageChange} style={layout?.area.mixer}>
           <MixerCard mixer={mixer} />
         </Card>}
 
-        {show.mics && <Card title="Wireless Mics" health={mics.health} error={mics.error} tv={tv} style={layout?.area.mics}>
+        {show.mics && <Card title="Wireless Mics" health={mics.health} error={mics.error} tv={tv} pageChange={pageChange} style={layout?.area.mics}>
           <MicsBody mics={mics} />
         </Card>}
       </div>

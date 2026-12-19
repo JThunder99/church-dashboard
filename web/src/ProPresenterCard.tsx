@@ -123,7 +123,9 @@ const SlideGrid = memo(function SlideGrid({ slides, idx, tv }: { slides: ProSlid
 }, (a, b) => a.idx === b.idx && a.tv === b.tv && a.slides.length === b.slides.length
   && a.slides.every((s, i) => s.thumb === b.slides[i].thumb && s.label === b.slides[i].label && s.color === b.slides[i].color && s.text === b.slides[i].text));
 
-export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false }: { pp: ProPresenterState; tv?: boolean }) {
+export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false, pageChange = 'fade' }: {
+  pp: ProPresenterState; tv?: boolean; pageChange?: 'fade' | 'glide';
+}) {
   // When this update arrived, so playing media can count down smoothly between updates.
   const sampledAt = useRef(Date.now());
   const last = useRef(pp);
@@ -157,6 +159,7 @@ export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false 
   return (
     <>
       <p className="muted">{pp.presentation ?? 'No active presentation'}
+        {pp.presentation && pp.arrangement && pp.arrangement !== 'Master' ? ` · ${pp.arrangement}` : ''}
         {idx !== null && pp.slideCount ? ` · slide ${idx + 1}/${pp.slideCount}` : ''}
         {pp.health === 'ok' && (
           <span className="pp-feed" title={pp.streaming ? 'ProPresenter sends changes the moment they happen' : 'ProPresenter is checked every second'}>
@@ -192,7 +195,7 @@ export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false 
       {/* On a TV the slide grid fills the rest of the card and keeps the live slide in view. */}
       {slides.length > 0 && tv && (
         <div className="pp-slides tv-grid">
-          <AutoScroll enabled focus=".slide-grid li.live">{grid}</AutoScroll>
+          <AutoScroll enabled focus=".slide-grid li.live" mode={pageChange}>{grid}</AutoScroll>
         </div>
       )}
       {slides.length > 0 && !tv && (

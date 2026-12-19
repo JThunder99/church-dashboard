@@ -157,6 +157,15 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
         </div>
       </Section>
 
+      <Section title="TV layout" hint="On TVs (the Display app, or the TV layout button), a card with more than fits shows one page at a time.">
+        <label>Page change
+          <select value={cfg.church.tvPageChange} onChange={(e) => set('church', { tvPageChange: e.target.value as 'fade' | 'glide' })}>
+            <option value="fade">Fade (smoothest on older Macs)</option>
+            <option value="glide">Glide</option>
+          </select>
+        </label>
+      </Section>
+
       <Section title="Planning Center" hint="Create a Personal Access Token at api.planningcenteronline.com/oauth/applications. It's stored on the server and never shown again.">
         <p className={view.secrets.pcoConfigured ? 'ok-text' : 'muted'}>
           {view.secrets.pcoSource === 'env' ? '✓ Connected (set by the server’s .env file)' : view.secrets.pcoConfigured ? '✓ Token saved' : 'Not connected'}

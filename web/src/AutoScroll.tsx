@@ -2,14 +2,18 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 const PAGE_TIME = 10_000; // ms each page stays still
 const OVERLAP = 48; // px of the previous page kept in view after a page turn
+const FADE_MS = 350; // fade-out time before jumping to the next page
 
 /**
  * On a TV nobody can scroll: when the content is taller than the space, it shows one page at a
- * time and glides to the next every 10 seconds, back to the top after the last. The glide is a
- * GPU transform with easing, so it stays smooth on a TV. With `focus` (a CSS selector) and a
- * matching element, it keeps that element in view instead (e.g. the live service item or slide).
+ * time and moves to the next every 10 seconds, back to the top after the last. `mode` is how it
+ * moves: 'fade' (fade out, jump, fade in: no continuous motion, easiest on older Macs) or 'glide'
+ * (a GPU transform with easing). With `focus` (a CSS selector) and a matching element, it keeps
+ * that element in view instead (e.g. the live service item or slide).
  */
-export function AutoScroll({ enabled, focus, children }: { enabled: boolean; focus?: string; children: ReactNode }) {
+export function AutoScroll({ enabled, focus, mode = 'fade', children }: {
+  enabled: boolean; focus?: string; mode?: 'fade' | 'glide'; children: ReactNode;
+}) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
 
@@ -23,13 +27,20 @@ export function AutoScroll({ enabled, focus, children }: { enabled: boolean; foc
     }
     let offset = 0;
     let pageShownAt = Date.now();
+    let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 
+    const place = () => {
+      content.style.transform = `translate3d(0, ${-offset}px, 0)`;
+      box.classList.toggle('scrolled', offset > 0); // fade the top edge too while scrolled down
+    };
     const moveTo = (y: number) => {
       const rounded = Math.round(y);
       if (rounded === offset) return;
       offset = rounded;
-      content.style.transform = `translate3d(0, ${-offset}px, 0)`;
-      box.classList.toggle('scrolled', offset > 0); // fade the top edge too while scrolled down
+      if (mode === 'glide') { place(); return; }
+      clearTimeout(fadeTimer);
+      content.style.opacity = '0';
+      fadeTimer = setTimeout(() => { place(); content.style.opacity = '1'; }, FADE_MS);
     };
 
     const tick = () => {
@@ -54,11 +65,11 @@ export function AutoScroll({ enabled, focus, children }: { enabled: boolean; foc
 
     tick();
     const t = setInterval(tick, 500);
-    return () => clearInterval(t);
-  }, [enabled, focus]);
+    return () => { clearInterval(t); clearTimeout(fadeTimer); content.style.opacity = ''; };
+  }, [enabled, focus, mode]);
 
   return (
-    <div ref={outer} className={`autoscroll${enabled ? ' on' : ''}`}>
+    <div ref={outer} className={`autoscroll${enabled ? ` on ${mode}` : ''}`}>
       <div ref={inner} className="autoscroll-inner">{children}</div>
     </div>
   );

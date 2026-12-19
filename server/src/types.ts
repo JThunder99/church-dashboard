@@ -78,6 +78,8 @@ export interface PlansResponse {
 export interface ProPresenterState {
   health: Health;
   presentation: string | null;
+  /** The presentation's selected arrangement (e.g. "Full Song"); slides follow its order. */
+  arrangement?: string | null;
   slideIndex: number | null;
   slideCount: number | null;
   currentText: string | null;
@@ -204,4 +206,6 @@ export interface Branding {
   shortName: string;
   accentColor: string;
   logoUrl: string | null;
+  /** TV layout: how a card that doesn't fit moves to its next page. */
+  tvPageChange?: 'fade' | 'glide';
 }

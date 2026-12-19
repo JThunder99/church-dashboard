@@ -3,7 +3,7 @@
 export type MixerType = 'sq' | 'x32' | 'none';
 
 export interface ChurchConfig {
-  church: { name: string; shortName: string; logo: string; accentColor: string; timezone: string };
+  church: { name: string; shortName: string; logo: string; accentColor: string; timezone: string; tvPageChange: 'fade' | 'glide' };
   planningCenter: { serviceTypeId: string };
   propresenter: { host: string; port: number };
   mixer: {
@@ -24,7 +24,7 @@ export interface ChurchConfig {
 }
 
 export const defaults: ChurchConfig = {
-  church: { name: 'Church Dashboard', shortName: 'Production', logo: '', accentColor: '#4f8cff', timezone: '' },
+  church: { name: 'Church Dashboard', shortName: 'Production', logo: '', accentColor: '#4f8cff', timezone: '', tvPageChange: 'fade' },
   planningCenter: { serviceTypeId: '' },
   propresenter: { host: '', port: 50001 },
   mixer: { type: 'none', host: '', port: null, midiChannel: 1, channels: [], faderLaw: 'linear', dcas: [], auxes: [], muteGroups: [] },
@@ -66,6 +66,8 @@ export function sanitizeConfig(input: unknown): ChurchConfig {
       shortName: str(c.shortName, 40) || defaults.church.shortName,
       logo: str(c.logo, 200).replace(/\.\.+/g, ''),
       accentColor: /^#[0-9a-fA-F]{6}$/.test(color) ? color : defaults.church.accentColor,
+      // How a TV card that doesn't fit moves to its next page: a quick fade (easy on older Macs) or a glide.
+      tvPageChange: str(c.tvPageChange) === 'glide' ? 'glide' : 'fade',
       timezone: str(c.timezone, 64),
     },
     planningCenter: { serviceTypeId: str(pc.serviceTypeId, 20).replace(/\D/g, '') },

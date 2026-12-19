@@ -25,13 +25,43 @@ export function cssColor(c: any): string | null {
 }
 
 /** Flattens the active presentation's groups into its slides, with thumbnail URLs. */
-export function presentationSlides(active: any): { uuid: string | null; version: string; slides: ProSlide[] } {
+/** A group's or arrangement entry's id, in whichever shape ProPresenter sends it. */
+const idOf = (x: any): string | null => {
+  if (typeof x === 'string') return x;
+  const v = x?.uuid ?? x?.id?.uuid ?? (typeof x?.id === 'string' ? x.id : null);
+  return typeof v === 'string' && v ? v : null;
+};
+
+let arrangementWarned = '';
+
+/**
+ * The active presentation's slides in the order ProPresenter plays them: the selected
+ * arrangement (e.g. "Full Song", which repeats choruses) when there is one, else the groups in
+ * order. Slide numbers, pictures and the live slide all follow that order in ProPresenter.
+ */
+export function presentationSlides(active: any): { uuid: string | null; version: string; slides: ProSlide[]; arrangement: string | null } {
   const p = active?.presentation;
   const uuid: string | null = p?.id?.uuid ?? null;
   const groups: any[] = Array.isArray(p?.groups) ? p.groups : [];
-  const version = createHash('sha1').update(JSON.stringify(groups)).digest('hex').slice(0, 8);
+  const arrangements: any[] = Array.isArray(p?.arrangements) ? p.arrangements : [];
+  const currentId = idOf(p?.current_arrangement) ?? (typeof p?.current_arrangement === 'string' ? p.current_arrangement : null);
+  const arrangement = currentId ? arrangements.find((a) => idOf(a?.id) === currentId || idOf(a) === currentId) : undefined;
+  const arrangementName: string | null = arrangement?.id?.name ?? arrangement?.name ?? null;
+
+  // Groups in play order: the arrangement's list of group ids, mapped to the groups.
+  let ordered: any[] = groups;
+  let unmatched = false;
+  if (arrangement && Array.isArray(arrangement.groups) && arrangement.groups.length) {
+    const byId = new Map(groups.map((g) => [idOf(g), g]).filter(([k]) => k) as [string, any][]);
+    const mapped = arrangement.groups.map((ref: any) => byId.get(idOf(ref) ?? '')).filter(Boolean);
+    if (mapped.length === arrangement.groups.length) ordered = mapped;
+    else unmatched = true;
+  }
+
+  const version = createHash('sha1').update(JSON.stringify([groups, currentId])).digest('hex').slice(0, 8);
+  const thumb = (i: number) => (uuid ? `/api/propresenter/thumbnail/${encodeURIComponent(uuid)}/${i}?v=${version}` : null);
   const slides: ProSlide[] = [];
-  for (const g of groups) {
+  for (const g of ordered) {
     for (const sl of Array.isArray(g?.slides) ? g.slides : []) {
       const i = slides.length;
       slides.push({
@@ -39,11 +69,26 @@ export function presentationSlides(active: any): { uuid: string | null; version:
         text: String(sl?.text ?? ''),
         group: String(g?.name ?? ''),
         color: cssColor(g?.color) ?? cssColor(sl?.color),
-        thumb: uuid ? `/api/propresenter/thumbnail/${encodeURIComponent(uuid)}/${i}?v=${version}` : null,
+        thumb: thumb(i),
       });
     }
   }
-  return { uuid, version, slides };
+
+  // The arrangement couldn't be matched to groups (ProPresenter didn't send group ids): still
+  // use its slide count, with pictures, which ProPresenter numbers in arrangement order.
+  const total = Number(arrangement?.total_cues);
+  if (unmatched && Number.isFinite(total) && total > 0) {
+    const key = `${uuid}/${currentId}`;
+    if (arrangementWarned !== key) {
+      arrangementWarned = key;
+      console.warn(`[propresenter] couldn't match arrangement "${arrangementName ?? currentId}" to its groups `
+        + `(group fields: ${Object.keys(groups[0] ?? {}).join(', ') || 'none'}; arrangement entries look like `
+        + `${JSON.stringify(arrangement.groups[0]).slice(0, 120)}); showing ${total} slides by number`);
+    }
+    slides.length = 0;
+    for (let i = 0; i < total; i++) slides.push({ label: '', text: '', group: '', color: null, thumb: thumb(i) });
+  }
+  return { uuid, version, slides, arrangement: arrangementName };
 }
 
 /** What ProPresenter has loaded on a transport layer, from /transport/{layer}/current and /time. */
@@ -222,8 +267,9 @@ function withLive(s: ProPresenterState, since: number): ProPresenterState {
   const out = { ...s };
   if (live.presentation && live.presentation.at > since) {
     const d = live.presentation.data;
-    const { uuid, version, slides } = presentationSlides(d?.presentation ? d : { presentation: d });
+    const { uuid, version, slides, arrangement } = presentationSlides(d?.presentation ? d : { presentation: d });
     out.presentation = (d?.presentation ?? d)?.id?.name ?? null;
+    out.arrangement = arrangement;
     out.slides = slides;
     out.slideCount = slides.length || null;
     prefetchSlides(uuid, version, slides.length, live.index?.value ?? 0);
@@ -331,7 +377,7 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
       optional('/media/playlist/active'),
       ...LAYERS.flatMap((l) => [optional(`/transport/${l}/current`), optional(`/transport/${l}/time`)]),
     ]);
-    const { uuid: presUuid, version, slides } = presentationSlides(active);
+    const { uuid: presUuid, version, slides, arrangement } = presentationSlides(active);
     const index = idx?.presentation_index?.index ?? null;
     prefetchSlides(presUuid, version, slides.length, index ?? 0);
     const media = LAYERS
@@ -343,6 +389,7 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
     const result: ProPresenterState = {
       health: 'ok',
       presentation: active?.presentation?.id?.name ?? null,
+      arrangement,
       slideIndex: idx?.presentation_index?.index ?? null,
       slideCount: slides.length || null,
       currentText: slide?.current?.text ?? null,
