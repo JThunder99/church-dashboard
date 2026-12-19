@@ -318,7 +318,16 @@ export function sqState(
   };
 }
 
+/**
+ * Opens, keeps or closes the SQ connection to match Settings. Closing matters: the SQ allows one
+ * network MIDI connection, so a server that's no longer using the SQ must let go of it right away.
+ */
+export function syncSqConnection() {
+  currentLink();
+}
+
 export async function fetchSQ(): Promise<MixerState> {
+  syncSqConnection();
   if (!config.mixer.host) return { health: 'offline', model: null, channels: [], error: 'Add the mixer’s IP address in ⚙ Settings' };
   const l = currentLink()!;
   // Just connected: give the console a moment to answer before reporting.
