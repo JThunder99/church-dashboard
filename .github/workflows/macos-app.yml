@@ -50,8 +50,11 @@ jobs:
           BUILD=$(git rev-list --count HEAD)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"; TAG="$GITHUB_REF_NAME"
+            echo "NOTARY_REQUIRED=1" >> "$GITHUB_ENV"; echo "NOTARY_TIMEOUT=40m" >> "$GITHUB_ENV"
           elif [[ "$GITHUB_REF" == refs/heads/develop ]]; then
             VERSION="$BASE-testing.$BUILD"; TAG=testing
+            # Testing builds don't wait long on Apple's notary service (it can take an hour).
+            echo "NOTARY_REQUIRED=0" >> "$GITHUB_ENV"; echo "NOTARY_TIMEOUT=12m" >> "$GITHUB_ENV"
           else
             VERSION="$BASE-dev.$BUILD"; TAG=none
           fi

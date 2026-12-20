@@ -23,6 +23,12 @@ DMG="$OUT/Church-Dashboard-$VERSION.dmg"
 echo "==> Building Church Dashboard $VERSION ($BUILD)"
 
 NOTARIZE=0
+# How long to wait for Apple per submission, and whether a slow or failed notarization stops the
+# build. Stable releases require it; Testing builds can go out signed but not notarized (in-app
+# updates verify the signature themselves; only a fresh download needs "Open Anyway" once).
+NOTARY_TIMEOUT="${NOTARY_TIMEOUT:-40m}"
+NOTARY_REQUIRED="${NOTARY_REQUIRED:-1}"
+NOTARIZED=0
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
   if [[ -n "${NOTARY_KEY_PATH:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]]; then
     NOTARY_AUTH=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"); NOTARIZE=1
@@ -37,7 +43,7 @@ fi
 notarize() {
   local file="$1" out
   echo "    notarizing $(basename "$file")…"
-  out=$(xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --timeout 40m --output-format json) || true
+  out=$(xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --timeout "$NOTARY_TIMEOUT" --output-format json) || true
   echo "$out"
   if ! grep -q '"status" *: *"Accepted"' <<<"$out"; then
     local id; id=$(sed -nE 's/.*"id" *: *"([^"]+)".*/\1/p' <<<"$out" | head -1)
@@ -115,10 +121,16 @@ if [[ "$NOTARIZE" == 1 ]]; then
   ditto "$APP" "$NDIR/apps/$(basename "$APP")"
   ditto "$VAPP" "$NDIR/apps/$(basename "$VAPP")"
   ditto -c -k --keepParent "$NDIR/apps" "$NDIR/apps.zip"
-  notarize "$NDIR/apps.zip"
+  if notarize "$NDIR/apps.zip"; then
+    xcrun stapler staple "$APP"
+    xcrun stapler staple "$VAPP"
+    NOTARIZED=1
+  elif [[ "$NOTARY_REQUIRED" == 1 ]]; then
+    exit 1
+  else
+    echo "!! Apple didn't notarize the apps in time: publishing them signed but not notarized"
+  fi
   rm -rf "$NDIR"
-  xcrun stapler staple "$APP"
-  xcrun stapler staple "$VAPP"
 fi
 
 # In-app update packages: the stapled apps, zipped, with a manifest each.
@@ -154,8 +166,8 @@ make_dmg() { # app, dmg, volume name
 make_dmg "$APP" "$DMG" "Church Dashboard"
 make_dmg "$VAPP" "$VDMG" "Church Dashboard Display"
 
-# Both disk images are notarized at the same time.
-if [[ "$NOTARIZE" == 1 ]]; then
+# Both disk images are notarized at the same time (only when the apps inside were).
+if [[ "$NOTARIZED" == 1 ]]; then
   echo "==> Notarizing both disk images"
   notarize "$DMG" > "$OUT/notarize-dmg.log" 2>&1 & P1=$!
   notarize "$VDMG" > "$OUT/notarize-vdmg.log" 2>&1 & P2=$!
@@ -164,13 +176,19 @@ if [[ "$NOTARIZE" == 1 ]]; then
   wait "$P2" || S2=$?
   cat "$OUT/notarize-dmg.log" "$OUT/notarize-vdmg.log"
   rm -f "$OUT/notarize-dmg.log" "$OUT/notarize-vdmg.log"
-  if [[ $S1 != 0 || $S2 != 0 ]]; then echo "!! Disk image notarization failed"; exit 1; fi
-  xcrun stapler staple "$DMG"
-  xcrun stapler staple "$VDMG"
+  if [[ $S1 == 0 && $S2 == 0 ]]; then
+    xcrun stapler staple "$DMG"
+    xcrun stapler staple "$VDMG"
+  elif [[ "$NOTARY_REQUIRED" == 1 ]]; then
+    echo "!! Disk image notarization failed"; exit 1
+  else
+    echo "!! Apple didn't notarize the disk images in time: publishing them signed but not notarized"
+    NOTARIZED=0
+  fi
 fi
 
 du -sh "$APP" "$DMG" "$OUT/$ZIP" "$VAPP" "$VDMG" "$OUT/$VZIP"
-if [[ "$NOTARIZE" == 1 ]]; then
+if [[ "$NOTARIZED" == 1 ]]; then
   echo "==> Gatekeeper check"
   spctl --assess --type execute --verbose "$APP" "$VAPP"
   spctl --assess --type open --context context:primary-signature --verbose "$DMG" "$VDMG"

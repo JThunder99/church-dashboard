@@ -63,6 +63,15 @@ notarized apps. In the build log, **Import Developer ID certificate** shows "Sig
 Developer ID Application: …", and **Build app and disk image** ends with a Gatekeeper check
 that says "accepted, source=Notarized Developer ID".
 
+## When Apple is slow
+
+Apple's notary service sometimes takes far longer than its usual few minutes. Testing builds
+wait at most 12 minutes; if Apple hasn't answered, they're published signed with your Developer
+ID but not notarized (the build log says so). In-app updates check the signature themselves and
+work as usual; only someone downloading that build's installer fresh needs **Open Anyway** once.
+Stable releases (v-tags) always wait for notarization, up to 40 minutes per submission, and
+nothing is published if Apple doesn't accept them.
+
 ## After the first signed update
 
 Macs that installed an earlier, unsigned build update normally. Because the app's signature
