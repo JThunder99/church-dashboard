@@ -80,14 +80,17 @@ function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string
   const sharp = !!thumb && loaded === thumb;
   return (
     <figure className={className}>
-      {thumb && !failed ? (
-        <>
-          {thumb.startsWith('/api/') && <img className="quick" src={small(thumb)} alt="" />}
-          <img key={thumb} className={`sharp${sharp ? ' loaded' : ''}`} src={thumb} alt={text ?? ''}
-            ref={(img) => { if (img?.complete && img.naturalWidth > 0 && loaded !== thumb) setLoaded(thumb); }}
-            onLoad={() => setLoaded(thumb)} onError={() => setFailedSrc(thumb)} />
-        </>
-      ) : <div className="slide-text">{text || '—'}</div>}
+      {/* The label goes below the picture (figcaption), never over it: lower thirds stay visible. */}
+      <div className="pp-pic">
+        {thumb && !failed ? (
+          <>
+            {thumb.startsWith('/api/') && <img className="quick" src={small(thumb)} alt="" />}
+            <img key={thumb} className={`sharp${sharp ? ' loaded' : ''}`} src={thumb} alt={text ?? ''}
+              ref={(img) => { if (img?.complete && img.naturalWidth > 0 && loaded !== thumb) setLoaded(thumb); }}
+              onLoad={() => setLoaded(thumb)} onError={() => setFailedSrc(thumb)} />
+          </>
+        ) : <div className="slide-text">{text || '—'}</div>}
+      </div>
       {slide && (slide.group || slide.label) && (
         <figcaption style={{ borderColor: slide.color ?? undefined }}>{slide.label || slide.group}</figcaption>
       )}
@@ -100,9 +103,11 @@ function MediaImage({ m }: { m: MediaPlayback }) {
   useEffect(() => setFailed(false), [m.thumb]);
   return (
     <figure className="pp-slide current">
-      {m.thumb && !failed
-        ? <img src={m.thumb} alt={m.name} onError={() => setFailed(true)} />
-        : <div className="slide-text">▶ {m.name}</div>}
+      <div className="pp-pic">
+        {m.thumb && !failed
+          ? <img src={m.thumb} alt={m.name} onError={() => setFailed(true)} />
+          : <div className="slide-text">▶ {m.name}</div>}
+      </div>
       <figcaption>{m.playing ? '▶' : '❚❚'} {m.name}</figcaption>
     </figure>
   );

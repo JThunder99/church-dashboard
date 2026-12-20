@@ -102,10 +102,12 @@ button.link:disabled { opacity: .5; cursor: default; }
 @media (min-width: 760px) { .card.wide { grid-column: span 2; } }
 .pp-now { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: start; margin: 8px 0 12px; }
 .pp-label { display: block; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-.pp-slide { margin: 0; position: relative; border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; border: 2px solid transparent; }
+.pp-slide { margin: 0; position: relative; border-radius: 8px; overflow: hidden; background: #000; border: 2px solid transparent; display: flex; flex-direction: column; }
+/* The picture keeps the full 16:9 area; the label sits below it, never over a lower third. */
+.pp-pic { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .pp-slide.current { border-color: var(--error); }
 .pp-slide img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.pp-slide figcaption { position: absolute; left: 0; bottom: 0; padding: 2px 8px; font-size: .7rem; background: rgba(0,0,0,.7); color: #fff; border-left: 4px solid var(--accent); }
+.pp-slide figcaption { padding: 3px 8px; font-size: .7rem; background: #1b1e25; color: #fff; border-left: 4px solid var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slide-text { height: 100%; display: grid; place-items: center; padding: 8px; text-align: center; color: #fff; font-weight: 600; font-size: 1rem; white-space: pre-line; overflow: hidden; }
 .pp-slide.next .slide-text, .slide-text.small { font-size: .7rem; }
 .media { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
@@ -131,11 +133,11 @@ button.link:disabled { opacity: .5; cursor: default; }
 .pp-timers strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .pp-slides { margin-top: 12px; }
 .slide-grid { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-.slide-grid li { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; border: 2px solid transparent; }
+.slide-grid li { position: relative; background: #1b1e25; border-radius: 6px; overflow: hidden; border: 2px solid transparent; display: flex; flex-direction: column; }
 .slide-grid li.live { border-color: var(--error); }
 .slide-grid li.upcoming { border-color: var(--accent); }
-.slide-grid img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.slide-tag { position: absolute; left: 0; right: 0; bottom: 0; font-size: .65rem; padding: 1px 6px; color: #fff; background: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slide-grid li > img, .slide-grid li > .slide-text { width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: contain; display: block; background: #000; }
+.slide-tag { font-size: .65rem; padding: 1px 6px; color: #fff; background: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .loop-tag { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: rgba(79, 140, 255, .18); color: var(--accent); letter-spacing: .04em; }
 .media.looping .media-countdown span { color: var(--accent); }
 .media.looping .media-progress > div { background: var(--accent); }
@@ -224,8 +226,8 @@ main.tv .card { contain: layout paint; }
 .autoscroll.on.scrolled::before { opacity: 1; }
 /* Live and next slides sized to the card's height, not its width */
 main.tv .pp-now { grid-template-columns: 2fr 1fr; }
-main.tv .pp-slide.current { max-height: 42vh; }
-main.tv .pp-slide.next { max-height: 22vh; }
+main.tv .pp-slide.current .pp-pic { max-height: 32vh; }
+main.tv .pp-slide.next .pp-pic { max-height: 16vh; }
 .clock { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 4px; }
 .tv-toggle { font-size: .8rem; padding: 3px 10px; }
 
@@ -233,8 +235,7 @@ main.tv .pp-slide.next { max-height: 22vh; }
 main.tv .pp-slides.tv-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 8px; }
 main.tv .slide-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 main.tv .pp-now { margin-bottom: 8px; }
-main.tv .pp-slide.current { max-height: 34vh; }
-main.tv .pp-slide.next { max-height: 18vh; }
+
 main.tv .media { padding: 6px 10px; margin: 6px 0; }
 main.tv .pp-timers { margin: 6px 0; }
 /* Live slide: small picture at once, sharp one fades in over it */
