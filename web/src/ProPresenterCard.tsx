@@ -70,7 +70,7 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
  * A slide picture that never waits: the small picture (already loaded for the slide grid) shows
  * at once, and the sharp one fades in over it as soon as it has loaded.
  */
-function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string | null; className: string }) {
+function SlideImage({ slide, number, text, className }: { slide?: ProSlide; number?: number; text: string | null; className: string }) {
   // Which pictures have loaded / failed, by address. (A yes/no reset on every slide change could
   // miss a picture that loads instantly from memory, leaving the small one showing.)
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -91,8 +91,11 @@ function SlideImage({ slide, text, className }: { slide?: ProSlide; text: string
           </>
         ) : <div className="slide-text">{text || '—'}</div>}
       </div>
-      {slide && (slide.group || slide.label) && (
-        <figcaption style={{ borderColor: slide.color ?? undefined }}>{slide.label || slide.group}</figcaption>
+      {slide && (
+        <figcaption style={{ borderColor: slide.color ?? undefined }}>
+          {/* Same as the slide grid: number, then label or group */}
+          {number ? <b className="slide-num">{number}</b> : null}{slide.label || slide.group}
+        </figcaption>
       )}
     </figure>
   );
@@ -181,10 +184,10 @@ export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false,
       <div className="pp-now">
         {!current && liveVideo
           ? <MediaImage m={liveVideo} />
-          : <SlideImage className="pp-slide current" slide={current} text={pp.currentText} />}
+          : <SlideImage className="pp-slide current" slide={current} number={idx !== null ? idx + 1 : undefined} text={pp.currentText} />}
         <div className="pp-next-wrap">
           <span className="pp-label">Next</span>
-          <SlideImage className="pp-slide next" slide={next} text={pp.nextText} />
+          <SlideImage className="pp-slide next" slide={next} number={idx !== null && next ? idx + 2 : undefined} text={pp.nextText} />
         </div>
       </div>
 

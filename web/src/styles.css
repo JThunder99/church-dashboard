@@ -258,3 +258,4 @@ main.tv .clock, main.tv .start-countdown strong, main.tv .item-live, main.tv .me
 main.tv .media-sub, main.tv .media-progress > div, main.tv .pp-timers strong {
   will-change: transform; transform: translateZ(0); }
 main.tv .item-live, main.tv .pp-timers strong, main.tv .start-countdown strong { display: inline-block; }
+.pp-slide figcaption .slide-num { font-weight: 700; margin-right: 6px; }
