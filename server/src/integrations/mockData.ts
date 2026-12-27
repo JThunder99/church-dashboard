@@ -8,7 +8,7 @@ const sundayItems: ServicePlanItem[] = [
   { id: 'h2', title: 'Worship', length: 0, type: 'header' },
   { id: 'i2', title: 'Great Is Thy Faithfulness', length: 270, type: 'song', key: 'D', arrangement: 'Hymn', bpm: 72, meter: '3/4', notes: [{ category: 'Audio', content: 'Acoustic intro, full band at verse 2' }] },
   { id: 'i3', title: 'Build My Life', length: 330, type: 'song', key: 'G', arrangement: 'Default', bpm: 70, meter: '4/4', notes: [{ category: 'Lighting', content: 'Haze on, warm wash for bridge' }] },
-  { id: 'i4', title: 'Welcome & Announcements', length: 240, type: 'item', description: 'Pastor Johnny', notes: [{ category: 'Audio', content: 'Pastor HH mic' }] },
+  { id: 'i4', title: 'Welcome & Announcements', length: 240, type: 'item', description: 'Pastor', notes: [{ category: 'Audio', content: 'Pastor HH mic' }] },
   { id: 'h3', title: 'Message', length: 0, type: 'header' },
   { id: 'i5', title: 'Message', length: 2100, type: 'item', description: 'Philippians 4', notes: [{ category: 'Video', content: 'Sermon notes slides in ProPresenter' }] },
   { id: 'i6', title: 'Doxology', length: 150, type: 'song', key: 'G', bpm: 80, meter: '4/4' },
@@ -201,8 +201,8 @@ export function buildMockState(config: ChurchConfig, tick: number, selection: Pl
       activeMuteGroups: tick % 40 < 8 ? ['Mute group 1 Band'] : [],
       mixes: [3, 4].map((aux) => ({
         number: aux,
-        name: aux === 3 ? 'Shanna IEM' : 'Drums IEM',
-        master: { number: aux, name: aux === 3 ? 'Shanna IEM' : 'Drums IEM', fader: 0.9, db: -2, muted: false },
+        name: aux === 3 ? 'Vocals IEM' : 'Drums IEM',
+        master: { number: aux, name: aux === 3 ? 'Vocals IEM' : 'Drums IEM', fader: 0.9, db: -2, muted: false },
         sends: channels.map(({ channel, name }, i) => ({
           number: channel, name, fader: 0.5 + ((i + aux) % 4) * 0.12, db: [-20, -10, -4, 0][(i + aux) % 4], muted: i === 3,
         })),

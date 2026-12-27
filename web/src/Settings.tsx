@@ -236,7 +236,7 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
           <NumberedNames title="DCAs to show" unit="DCA" max={8} items={cfg.mixer.dcas} onChange={(dcas) => set('mixer', { dcas })}
             hint="A muted DCA always shows a warning, listed here or not." />
           <NumberedNames title="Monitor mixes to show" unit="Aux" max={12} items={cfg.mixer.auxes} onChange={(auxes) => set('mixer', { auxes })}
-            hint="Each gets a tab in the Mixer card with every channel's send level, e.g. Aux 3 “Shanna IEM”." />
+            hint="Each gets a tab in the Mixer card with every channel's send level, e.g. Aux 3 “Vocals IEM”." />
           <NumberedNames title="Mute group names" unit="Mute group" max={8} items={cfg.mixer.muteGroups} onChange={(muteGroups) => set('mixer', { muteGroups })}
             hint="Optional. Any mute group that's on shows a warning." />
         </>}
