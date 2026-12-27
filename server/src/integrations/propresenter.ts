@@ -39,7 +39,27 @@ let arrangementWarned = '';
  * arrangement (e.g. "Full Song", which repeats choruses) when there is one, else the groups in
  * order. Slide numbers, pictures and the live slide all follow that order in ProPresenter.
  */
-export function presentationSlides(active: any): { uuid: string | null; version: string; slides: ProSlide[]; arrangement: string | null } {
+export function presentationSlides(active: any): Presentation {
+  // The same reply is looked at on every slide change and timer tick: work it out once.
+  const key = active?.presentation;
+  const seen = key && typeof key === 'object' ? parsed.get(key) : undefined;
+  if (seen) return seen;
+  const result = parsePresentation(active);
+  if (key && typeof key === 'object') parsed.set(key, result);
+  return result;
+}
+
+interface Presentation {
+  uuid: string | null;
+  version: string;
+  slides: ProSlide[];
+  arrangement: string | null;
+  /** The slide number whose picture to use for each slide: a repeated chorus is drawn only once. */
+  pictureOf: number[];
+}
+const parsed = new WeakMap<object, Presentation>();
+
+function parsePresentation(active: any): Presentation {
   const p = active?.presentation;
   const uuid: string | null = p?.id?.uuid ?? null;
   const groups: any[] = Array.isArray(p?.groups) ? p.groups : [];
@@ -58,12 +78,17 @@ export function presentationSlides(active: any): { uuid: string | null; version:
     else unmatched = true;
   }
 
-  const version = createHash('sha1').update(JSON.stringify([groups, currentId])).digest('hex').slice(0, 8);
+  const version = createHash('sha1').update(JSON.stringify([p?.id?.name, groups, currentId, arrangementName, arrangement?.groups])).digest('hex').slice(0, 8);
   const thumb = (i: number) => (uuid ? `/api/propresenter/thumbnail/${encodeURIComponent(uuid)}/${i}?v=${version}` : null);
   const slides: ProSlide[] = [];
+  const pictureOf: number[] = [];
+  const firstAt = new Map<any, number>(); // where each group's slides first appear
   for (const g of ordered) {
-    for (const sl of Array.isArray(g?.slides) ? g.slides : []) {
-      const i = slides.length;
+    const first = firstAt.get(g) ?? slides.length;
+    if (!firstAt.has(g)) firstAt.set(g, first);
+    for (const [n, sl] of (Array.isArray(g?.slides) ? g.slides : []).entries()) {
+      const i = first + n;
+      pictureOf.push(i);
       slides.push({
         label: String(sl?.label ?? ''),
         text: String(sl?.text ?? ''),
@@ -86,9 +111,12 @@ export function presentationSlides(active: any): { uuid: string | null; version:
         + `${JSON.stringify(arrangement.groups[0]).slice(0, 120)}); showing ${total} slides by number`);
     }
     slides.length = 0;
-    for (let i = 0; i < total; i++) slides.push({ label: '', text: '', group: '', color: null, thumb: thumb(i) });
+    for (let i = 0; i < total; i++) {
+      slides.push({ label: '', text: '', group: '', color: null, thumb: thumb(i) });
+    }
+    pictureOf.splice(0, pictureOf.length, ...slides.keys());
   }
-  return { uuid, version, slides, arrangement: arrangementName };
+  return { uuid, version, slides, arrangement: arrangementName, pictureOf };
 }
 
 /** What ProPresenter has loaded on a transport layer, from /transport/{layer}/current and /time. */
@@ -281,12 +309,13 @@ function withLive(s: ProPresenterState, since: number): ProPresenterState {
   const out = { ...s };
   if (live.presentation && live.presentation.at > since) {
     const d = live.presentation.data;
-    const { uuid, version, slides, arrangement } = presentationSlides(d?.presentation ? d : { presentation: d });
+    const pres = presentationSlides(d?.presentation ? d : { presentation: d });
+    const { slides, arrangement } = pres;
     out.presentation = (d?.presentation ?? d)?.id?.name ?? null;
     out.arrangement = arrangement;
     out.slides = slides;
     out.slideCount = slides.length || null;
-    prefetchSlides(uuid, version, slides.length, live.index?.value ?? 0);
+    prefetchSlides(pres, live.index?.value ?? 0);
   }
   if (live.index && live.index.at > since) out.slideIndex = live.index.value;
   if (live.slide && live.slide.at > since) {
@@ -315,7 +344,18 @@ function ensureStream(host: string, port: number) {
     }
     if (url.includes('status/slide')) live.slide = { at, data };
     else if (url.includes('presentation/slide_index')) live.index = { at, value: (data as any)?.presentation_index?.index ?? null };
-    else if (url.includes('presentation/current')) live.presentation = { at, data };
+    else if (url.includes('presentation/current')) {
+      live.presentation = { at, data };
+      // Keep it as the presentation we have, so the next read doesn't go back to the old song.
+      const d = data as any;
+      const active = d?.presentation ? d : { presentation: d };
+      if (active.presentation?.groups) {
+        const key = `${host}:${port}`;
+        const { version } = presentationSlides(active);
+        const same = presentationCache?.key === key && presentationCache.version === version;
+        presentationCache = { key, data: same ? presentationCache!.data : active, version, at };
+      }
+    }
     // Changes arriving together (a slide change sends several) become one refresh.
     if (!changeTimer) changeTimer = setTimeout(() => { changeTimer = null; for (const cb of listeners) cb('changed'); }, 40);
   });
@@ -326,17 +366,23 @@ let changeTimer: ReturnType<typeof setTimeout> | null = null;
  * The active presentation (every slide's text and labels) can take ProPresenter a second or more
  * to send. It's kept here and re-read in the background, so slide changes never wait for it.
  */
-let presentationCache: { key: string; data: any; version: string } | null = null;
+let presentationCache: { key: string; data: any; version: string; at: number } | null = null;
 let presentationReading = false;
+/** With the update stream (which sends the presentation when it changes), how often to double-check it. */
+const PRESENTATION_RECHECK_MS = 10_000;
 
 function readPresentation(get: (p: string, timeout?: number) => Promise<any>, key: string): Promise<void> {
   if (presentationReading) return Promise.resolve();
   presentationReading = true;
+  const started = Date.now();
   return get('/presentation/active', 8000)
     .then((data) => {
+      // The stream sent a newer one while this was on its way: keep that.
+      if (presentationCache?.key === key && presentationCache.at > started) return;
       const version = presentationSlides(data).version;
       const changed = !presentationCache || presentationCache.key !== key || presentationCache.version !== version;
-      presentationCache = { key, data, version };
+      // Unchanged: keep the copy we have, so nothing downstream has to look at it again.
+      presentationCache = { key, data: changed ? data : presentationCache!.data, version, at: Date.now() };
       if (changed) for (const cb of listeners) cb('changed');
     })
     .catch(() => {})
@@ -383,7 +429,7 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
     // The presentation: from the last read (re-read in the background), or waited for only the first time.
     const presKey = `${host}:${port}`;
     if (!presentationCache || presentationCache.key !== presKey) await readPresentation(get, presKey);
-    else void readPresentation(get, presKey);
+    else if (!stream?.connected || Date.now() - presentationCache.at > PRESENTATION_RECHECK_MS) void readPresentation(get, presKey);
     const active = presentationCache?.key === presKey ? presentationCache.data : null;
     const [slide, timers, idx, countdown, activeMedia, ...transport] = await Promise.all([
       get('/status/slide'),
@@ -393,9 +439,13 @@ export async function fetchProPresenter(): Promise<ProPresenterState> {
       optional('/media/playlist/active'),
       ...LAYERS.flatMap((l) => [optional(`/transport/${l}/current`), optional(`/transport/${l}/time`)]),
     ]);
-    const { uuid: presUuid, version, slides, arrangement } = presentationSlides(active);
+    const pres = presentationSlides(active);
+    const { slides, arrangement } = pres;
     const index = idx?.presentation_index?.index ?? null;
-    prefetchSlides(presUuid, version, slides.length, index ?? 0);
+    // The live slide is in another presentation than the one we have: read the new one now.
+    const liveIn = idOf(idx?.presentation_index?.presentation_id);
+    if (liveIn && pres.uuid && liveIn !== pres.uuid) void readPresentation(get, presKey);
+    prefetchSlides(pres, index ?? 0);
     const media = LAYERS
       .map((l, i) => {
         const m = mediaFor(l, transport[i * 2], transport[i * 2 + 1], activeMedia);
@@ -522,26 +572,56 @@ async function picture(path: string, key = path): Promise<Picture | null> {
 }
 
 const slidePath = (uuid: string, index: number, size: 'small' | 'large') =>
-  `/presentation/${uuid}/thumbnail/${index}?quality=${size === 'small' ? 240 : 1280}&thumbnail_type=png`; // large: sharp on a TV
+  `/presentation/${uuid}/thumbnail/${index}?quality=${size === 'small' ? 240 : 1280}&thumbnail_type=jpeg`; // large: sharp on a TV
 const slideKey = (uuid: string, index: number, size: 'small' | 'large', version: string) =>
   `${uuid}/${index}/${size}/${version}`;
 
-let prefetched = '';
+/** The presentation whose pictures are being fetched ahead, and the live slide to fetch around. */
+let ahead: { id: string; pres: Presentation; from: number } | null = null;
+/** Sharp pictures fetched first: the live slide and the next few. */
+const SHARP_AHEAD = 4;
 
-/** Fetches every slide's pictures for a presentation in the background, live slide first. */
-export function prefetchSlides(uuid: string | null, version: string, count: number, from: number) {
-  if (!uuid || !count || prefetched === `${uuid}/${version}`) return;
-  prefetched = `${uuid}/${version}`;
-  const order = Array.from({ length: count }, (_, i) => (from + i) % count);
-  let next = 0;
-  const worker = async () => {
-    while (next < order.length && prefetched === `${uuid}/${version}`) {
-      const i = order[next++];
-      await picture(slidePath(uuid, i, 'large'), slideKey(uuid, i, 'large', version));
-      await picture(slidePath(uuid, i, 'small'), slideKey(uuid, i, 'small', version));
+/**
+ * Fetches a presentation's pictures in the background, in the order they'll be needed: sharp ones
+ * for the live slide and the next few, then small ones for the whole slide list, then the rest of
+ * the sharp ones, unhurried, so ProPresenter isn't busy drawing them while a song starts.
+ */
+export function prefetchSlides(pres: Presentation, from: number) {
+  const { uuid, version, pictureOf } = pres;
+  if (!uuid || !pictureOf.length) return;
+  const id = `${uuid}/${version}/${pictureOf.length}`;
+  if (ahead?.id === id) { ahead.from = from; return; } // under way: carry on around the live slide
+  const run = ahead = { id, pres, from };
+  const tried = new Set<string>();
+  const next = (): { i: number; size: 'small' | 'large'; rest: boolean } | null => {
+    const n = pictureOf.length;
+    const find = (size: 'small' | 'large', count: number) => {
+      for (let k = 0; k < Math.min(count, n); k++) {
+        const i = pictureOf[(run.from + k) % n];
+        if (i !== undefined && !tried.has(`${size}${i}`)) return i;
+      }
+      return null;
+    };
+    const soon = find('large', SHARP_AHEAD);
+    if (soon !== null) return { i: soon, size: 'large', rest: false };
+    const small = find('small', n);
+    if (small !== null) return { i: small, size: 'small', rest: false };
+    const rest = find('large', n);
+    return rest === null ? null : { i: rest, size: 'large', rest: true };
+  };
+  const worker = async (second: boolean) => {
+    for (let job = next(); job && ahead === run; job = next()) {
+      if (job.rest) {
+        if (second) return; // the rest one at a time, with a pause between
+        await new Promise((r) => setTimeout(r, 200));
+        job = next(); // the live slide may have moved meanwhile
+        if (!job || ahead !== run) return;
+      }
+      tried.add(`${job.size}${job.i}`);
+      await picture(slidePath(uuid, job.i, job.size), slideKey(uuid, job.i, job.size, version));
     }
   };
-  void Promise.all([worker(), worker()]); // two at a time, to keep ProPresenter responsive
+  void Promise.all([worker(false), worker(true)]); // two at a time, to keep ProPresenter responsive
 }
 
 /**
@@ -559,8 +639,8 @@ export async function proPresenterRoutes(app: FastifyInstance) {
   app.get('/api/propresenter/thumbnail/:uuid/:index', async (req, reply) => {
     const { uuid, index } = req.params as { uuid: string; index: string };
     if (!okId(uuid) || !/^\d{1,4}$/.test(index)) return reply.code(400).send();
-    // PNG keeps transparent slides (lyrics over a background video) transparent instead of a
-    // checkerboard. Small pictures for the slide grid, larger for the live slide.
+    // Small pictures for the slide grid, larger for the live slide. JPEG: ProPresenter draws its
+    // checkerboard into the picture either way, and PNGs of photos and videos are many times bigger.
     const q = req.query as { size?: string; v?: string };
     const size = q.size === 'small' ? 'small' : 'large';
     const version = typeof q.v === 'string' ? q.v.slice(0, 16) : '';

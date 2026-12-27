@@ -50,11 +50,15 @@ let sendTimer: ReturnType<typeof setTimeout> | null = null;
 /** The JSON last sent for each part, to send only what changed. */
 const sentParts: Partial<Record<keyof Parts, string>> = {};
 let lastSentAt = 0;
+/** The slide list last sent, and its JSON. It's by far the biggest thing sent, and rarely changes. */
+let sentSlides: unknown;
+let sentSlidesJson = '';
 
 /**
  * Sends changes to every screen soon (changes arriving together go out as one). Screens that
  * are connected get only the parts that changed ({ kind: 'patch', parts }), so a timer tick
- * doesn't resend the service plan; a screen that connects gets the whole state.
+ * doesn't resend the service plan; a screen that connects gets the whole state. A song's slide
+ * list is likewise only sent when it changed (sameSlides), not with every slide or timer change.
  */
 function scheduleSend() {
   if (sendTimer) return;
@@ -62,11 +66,20 @@ function scheduleSend() {
     sendTimer = null;
     if (!parts.planningCenter || !parts.propresenter || !parts.mixer || !parts.mics) return; // first readings still coming
     const changed: Partial<Parts> = {};
+    const { slides, ...ppRest } = parts.propresenter;
+    let slidesChanged = false;
+    if (slides !== sentSlides) {
+      const json = JSON.stringify(slides) ?? '';
+      slidesChanged = json !== sentSlidesJson;
+      sentSlides = slides;
+      sentSlidesJson = json;
+    }
+    if (slidesChanged) delete sentParts.propresenter;
     for (const key of Object.keys(parts) as (keyof Parts)[]) {
-      const json = JSON.stringify(parts[key]);
+      const json = JSON.stringify(key === 'propresenter' ? ppRest : parts[key]);
       if (json !== sentParts[key]) {
         sentParts[key] = json;
-        (changed as Record<string, unknown>)[key] = parts[key];
+        (changed as Record<string, unknown>)[key] = key === 'propresenter' && !slidesChanged ? ppRest : parts[key];
       }
     }
     const heartbeat = Date.now() - lastSentAt > 5000;
@@ -74,7 +87,8 @@ function scheduleSend() {
     lastSentAt = Date.now();
     const updatedAt = new Date().toISOString();
     state = { updatedAt, mock: config.mock, webBuild, ...(parts as Parts) };
-    const msg = JSON.stringify({ kind: 'patch', updatedAt, mock: config.mock, webBuild, parts: changed });
+    const sameSlides = !!changed.propresenter && !slidesChanged;
+    const msg = JSON.stringify({ kind: 'patch', updatedAt, mock: config.mock, webBuild, sameSlides, parts: changed });
     for (const c of clients) c.send(msg);
   }, 30);
 }

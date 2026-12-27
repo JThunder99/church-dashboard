@@ -7,6 +7,8 @@ interface PatchMessage {
   updatedAt: string;
   mock: boolean;
   webBuild?: string;
+  /** The slide list didn't change and was left out of parts.propresenter: keep the one we have. */
+  sameSlides?: boolean;
   parts: Partial<Pick<DashboardState, 'planningCenter' | 'propresenter' | 'mixer' | 'mics'>>;
 }
 
@@ -28,7 +30,13 @@ export function useDashboard() {
         build ??= msg.webBuild;
         if ('kind' in msg && msg.kind === 'patch') {
           // Only the parts that changed: the others keep their objects, so their cards don't redraw.
-          setState((prev) => (prev ? { ...prev, updatedAt: msg.updatedAt, mock: msg.mock, webBuild: msg.webBuild, ...msg.parts } : prev));
+          setState((prev) => {
+            if (!prev) return prev;
+            const parts = msg.sameSlides && msg.parts.propresenter
+              ? { ...msg.parts, propresenter: { ...msg.parts.propresenter, slides: prev.propresenter.slides } }
+              : msg.parts;
+            return { ...prev, updatedAt: msg.updatedAt, mock: msg.mock, webBuild: msg.webBuild, ...parts };
+          });
         } else {
           setState(msg as DashboardState);
         }
