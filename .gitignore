@@ -9,4 +9,4 @@ branding/
 church.secrets.json
 plan-selection.json
 web/dist-demo/
-demo/
+/demo/
