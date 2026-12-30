@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import type { MixerLevel, MixerState } from '../../server/src/types';
+import { Meter } from './Meter';
 
 /** -5.25 -> "−5.3 dB", -999 (fader down) -> "−∞", 2 -> "+2.0 dB". */
 export function formatDb(db: number | null | undefined, fader: number) {
@@ -9,17 +10,14 @@ export function formatDb(db: number | null | undefined, fader: number) {
   return `${db > 0 ? '+' : db < 0 ? '−' : ''}${r.replace('-', '')} dB`;
 }
 
-const Meter = ({ value }: { value: number }) => (
-  <div className="meter"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>
-);
-
 function Row({ n, l, label }: { n: number | string; l: MixerLevel | { name: string; fader: number; db?: number | null; muted: boolean; level?: number | null }; label?: string }) {
+  const name = label ?? (l.name || `Channel ${n}`);
   return (
-    <tr className={l.muted ? 'ch-muted' : ''}>
-      <td>{n}</td><td>{label ?? l.name}</td>
-      <td className="w"><Meter value={('level' in l && l.level != null) ? l.level : l.fader} /></td>
-      <td className="db">{l.muted ? <span className="mute-badge">MUTE</span> : formatDb(l.db, l.fader)}</td>
-    </tr>
+    <li className={`row-line ch${l.muted ? ' ch-muted' : ''}`}>
+      <span className="num">{n}</span><span className="name" title={name}>{name}</span>
+      {'level' in l && l.level != null ? <Meter value={l.level} /> : <Meter value={l.fader} kind="fader" />}
+      <span className="db">{l.muted ? <span className="mute-badge">MUTE</span> : formatDb(l.db, l.fader)}</span>
+    </li>
   );
 }
 
@@ -62,27 +60,21 @@ export const MixerCard = memo(function MixerCard({ mixer }: { mixer: MixerState 
       )}
 
       {mix ? (
-        <table>
-          <tbody>
+        <ul className="rows">
             <Row n={`A${mix.number}`} l={mix.master} label={`${mix.name} master`} />
             {mix.sends.map((s) => <Row key={s.number} n={s.number} l={s} />)}
-          </tbody>
-        </table>
+          </ul>
       ) : (
         <>
-          <table>
-            <tbody>
+          <ul className="rows">
               {mixer.channels.map((c) => <Row key={c.channel} n={c.channel} l={c} />)}
-            </tbody>
-          </table>
+            </ul>
           {!!mixer.dcas?.length && (
             <>
               <h4 className="mixer-sub">DCAs</h4>
-              <table>
-                <tbody>
+              <ul className="rows">
                   {mixer.dcas.map((d) => <Row key={d.number} n={`D${d.number}`} l={d} />)}
-                </tbody>
-              </table>
+                </ul>
             </>
           )}
         </>

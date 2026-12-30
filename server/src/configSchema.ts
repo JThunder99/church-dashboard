@@ -24,7 +24,7 @@ export interface ChurchConfig {
 }
 
 export const defaults: ChurchConfig = {
-  church: { name: 'Church Dashboard', shortName: 'Production', logo: '', accentColor: '#4f8cff', timezone: '', tvPageChange: 'roll' },
+  church: { name: 'Church Dashboard', shortName: 'Production', logo: '', accentColor: '#0a84ff', timezone: '', tvPageChange: 'roll' },
   planningCenter: { serviceTypeId: '' },
   propresenter: { host: '', port: 50001 },
   mixer: { type: 'none', host: '', port: null, midiChannel: 1, channels: [], faderLaw: 'linear', dcas: [], auxes: [], muteGroups: [] },

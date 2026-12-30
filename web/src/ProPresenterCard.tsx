@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { MediaPlayback, ProPresenterState, ProSlide } from '../../server/src/types';
 import { AutoScroll, type PageChange } from './AutoScroll';
+import { BoltIcon, ImageIcon, LoopIcon, PauseIcon, PlayIcon } from './Icons';
 
 /** Smaller picture for the slide grid (server thumbnails only; sample data uses data: URLs). */
 const small = (url: string) => (url.startsWith('/api/') ? `${url}${url.includes('?') ? '&' : '?'}size=small` : url);
@@ -45,8 +46,8 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
       {m.thumb && <img className="media-thumb" src={m.thumb} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
       <div className="media-info">
         <span className="media-layer">
-          {still ? '■' : m.playing ? '▶' : '❚❚'} {still ? 'Image' : m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}
-          {m.loops && <span className="loop-tag" title="Restarts from the beginning when it ends">↻ Loop</span>}
+          {still ? <ImageIcon /> : m.playing ? <PlayIcon /> : <PauseIcon />} {still ? 'Image' : m.audioOnly && m.layer !== 'audio' ? 'Audio' : LAYER_NAME[m.layer]}
+          {m.loops && <span className="loop-tag" title="Restarts from the beginning when it ends"><LoopIcon /> Loop</span>}
         </span>
         <strong className="media-name" title={m.name}>{m.name}</strong>
         {elapsed !== null && m.length !== null && (
@@ -60,7 +61,7 @@ function Media({ m, sampledAt }: { m: MediaPlayback; sampledAt: number }) {
         </div>
       )}
       {m.length !== null && elapsed !== null && (
-        <div className="media-progress"><div style={{ width: `${Math.min(100, (elapsed / m.length) * 100)}%` }} /></div>
+        <div className="media-progress"><div style={{ transform: `scaleX(${Math.min(1, elapsed / m.length).toFixed(4)})` }} /></div>
       )}
     </div>
   );
@@ -94,7 +95,7 @@ function SlideImage({ slide, number, text, className }: { slide?: ProSlide; numb
       {slide && (
         <figcaption style={{ borderColor: slide.color ?? undefined }}>
           {/* Same as the slide grid: number, then label or group */}
-          {number ? <b className="slide-num">{number}</b> : null}{slide.label || slide.group}
+          {number ? <b className="slide-num">{number}</b> : null}<span className="pp-cap">{slide.label || slide.group}</span>
         </figcaption>
       )}
     </figure>
@@ -109,9 +110,9 @@ function MediaImage({ m }: { m: MediaPlayback }) {
       <div className="pp-pic">
         {m.thumb && !failed
           ? <img src={m.thumb} alt={m.name} onError={() => setFailed(true)} />
-          : <div className="slide-text">▶ {m.name}</div>}
+          : <div className="slide-text">{m.name}</div>}
       </div>
-      <figcaption>{m.playing ? '▶' : '❚❚'} {m.name}</figcaption>
+      <figcaption>{m.playing ? <PlayIcon /> : <PauseIcon />}<span className="pp-cap">{m.name}</span></figcaption>
     </figure>
   );
 }
@@ -171,15 +172,18 @@ export const ProPresenterCard = memo(function ProPresenterCard({ pp, tv = false,
 
   return (
     <>
-      <p className="muted">{pp.presentation ?? 'No active presentation'}
-        {pp.presentation && pp.arrangement && pp.arrangement !== 'Master' ? ` · ${pp.arrangement}` : ''}
-        {idx !== null && pp.slideCount ? ` · slide ${idx + 1}/${pp.slideCount}` : ''}
+      <div className="pp-head">
+      <h3 className="pp-title">{pp.presentation ?? 'No active presentation'}</h3>
+      <p className="pp-meta">
+        {[pp.presentation && pp.arrangement && pp.arrangement !== 'Master' ? pp.arrangement : null,
+          idx !== null && pp.slideCount ? `Slide ${idx + 1} of ${pp.slideCount}` : null].filter(Boolean).map((t) => <span key={t}>{t}</span>)}
         {pp.health === 'ok' && (
           <span className="pp-feed" title={pp.streaming ? 'ProPresenter sends changes the moment they happen' : 'ProPresenter is checked every second'}>
-            {pp.streaming ? ' · ⚡ instant updates' : ' · updates every second'}
+            {pp.streaming ? <><BoltIcon /> Instant updates</> : 'Updates every second'}
           </span>
         )}
       </p>
+      </div>
 
       <div className="pp-now">
         {!current && liveVideo

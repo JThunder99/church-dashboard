@@ -46,7 +46,7 @@ const Item = memo(function Item({ i, live, next, startedAt, sampledAt, showNotes
       <div className="item-row">
         <span className="item-title">{i.title}</span>
         {live && <LiveTag length={i.length} startedAt={startedAt} sampledAt={sampledAt} />}
-        {next && <span className="item-next">NEXT</span>}
+        {next && <span className="item-next">Next</span>}
         <span className="item-meta">
           {i.key && <span className="item-key" title="Key">{i.key}</span>}
           {i.bpm && <span title="Tempo">{i.bpm} bpm</span>}

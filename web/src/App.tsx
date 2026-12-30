@@ -10,6 +10,11 @@ import { useBranding } from './useBranding';
 import { useAppInfo } from './useAppInfo';
 import { useTvMode } from './useTvMode';
 import { AutoScroll, type PageChange } from './AutoScroll';
+import { Meter } from './Meter';
+import { Battery, SettingsIcon, Signal, StatusIcon, TvIcon } from './Icons';
+
+/** Quiet when all is well; it only draws the eye when something needs it. */
+const HEALTH: Record<Health, string> = { ok: 'Connected', warn: 'Check', error: 'Problem', offline: 'Not set up' };
 
 function Card({ title, health, error, wide, tv, focus, scroll = true, pageChange, style, children }: {
   title: string; health: Health; error?: string; wide?: boolean; tv: boolean; focus?: string; pageChange?: PageChange;
@@ -20,7 +25,7 @@ function Card({ title, health, error, wide, tv, focus, scroll = true, pageChange
     <section className={`card${wide ? ' wide' : ''}`} style={style}>
       <header>
         <h2>{title}</h2>
-        <span className={`pill ${health}`}>{health}</span>
+        <span className={`status ${health}`}>{HEALTH[health]}</span>
       </header>
       {error && <p className="error">{error}</p>}
       <AutoScroll enabled={tv && scroll} focus={focus} mode={pageChange}>{children}</AutoScroll>
@@ -69,20 +74,16 @@ function formatServiceDate(s: string) {
   return d.toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-const Meter = ({ value }: { value: number }) => (
-  <div className="meter"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>
-);
-
 /** The Service Plan card's content; redrawn only when the plan itself changes. */
 const PlanBody = memo(function PlanBody({ pco, tv }: { pco: PlanningCenterState; tv: boolean }) {
   return (
     <>
         {!tv && <PlanPicker pco={pco} />}
-        <h3>{pco.planTitle}</h3>
+        <h3 className="plan-title">{pco.planTitle}</h3>
         {pco.serviceDate && (
-          <p className="muted">
+          <p className="plan-when">
             {pco.serviceTypeName ? `${pco.serviceTypeName} · ` : ''}{formatServiceDate(pco.serviceDate)}
-            {pco.pinned && <span className="pill warn pinned">picked</span>}
+            {pco.pinned && <span className="pill warn pinned">Picked</span>}
           </p>
         )}
         <PlanItems pco={pco} tv={tv} />
@@ -103,8 +104,9 @@ const PlanBody = memo(function PlanBody({ pco, tv }: { pco: PlanningCenterState;
               <ul className="team">
                 {members.map((t, i) => (
                   <li key={`${t.name}-${i}`} className={t.replaced ? 'replaced' : undefined}>
-                    <span className={`dot s${t.status}`} title={t.replaced ? 'Declined (replaced)' : { C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
-                    {t.name} <span className="muted">— {t.position}{t.replaced ? ' · declined, replaced' : ''}</span>
+                    <StatusIcon status={t.status} title={t.replaced ? 'Declined (replaced)' : { C: 'Confirmed', U: 'Not confirmed yet', D: 'Declined' }[t.status]} />
+                    <span className="member-name">{t.name}</span>
+                    <span className="member-role">{t.position}{t.replaced ? ' · declined, replaced' : ''}</span>
                   </li>
                 ))}
               </ul>
@@ -118,22 +120,20 @@ const PlanBody = memo(function PlanBody({ pco, tv }: { pco: PlanningCenterState;
 /** The Wireless Mics card's content. */
 const MicsBody = memo(function MicsBody({ mics }: { mics: MicsState }) {
   return (
-        <table>
-          <tbody>
-            {mics.mics.map((m) => m.monitored ? (
-              <tr key={m.name}>
-                <td>{m.name}</td>
-                <td className={m.battery !== null && m.battery <= 1 ? 'low' : ''}>🔋 {m.battery ?? '?'}/5</td>
-                <td>RF {m.rf ?? '?'}/5</td>
-                <td className="w"><Meter value={m.audio ?? 0} /></td>
-              </tr>
-            ) : (
-              <tr key={m.name} className="muted-row">
-                <td>{m.name}</td><td colSpan={3} className="muted">not monitored</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <ul className="rows">
+      {mics.mics.map((m) => m.monitored ? (
+        <li key={m.name} className="row-line mic">
+          <span className="name">{m.name}</span>
+          <Meter value={m.audio ?? 0} />
+          <Signal bars={m.rf} />
+          <Battery level={m.battery} />
+        </li>
+      ) : (
+        <li key={m.name} className="row-line mic unmonitored">
+          <span className="name">{m.name}</span><span className="note">Not monitored</span>
+        </li>
+      ))}
+    </ul>
   );
 });
 
@@ -143,7 +143,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const appInfo = useAppInfo();
   const { tv, forced, toggle: toggleTv } = useTvMode();
-  const gear = <button className="gear" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings">⚙</button>;
+  const gear = <button className="gear" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings"><SettingsIcon /></button>;
   const settings = showSettings && <Settings onClose={() => setShowSettings(false)} onSaved={reload} appInfo={appInfo} />;
   if (!state) return <main className="loading">{connected ? 'Loading…' : 'Connecting to server…'}{gear}{settings}</main>;
   const { planningCenter: pco, propresenter: pp, mixer, mics } = state;
@@ -159,9 +159,9 @@ export function App() {
     <main className={tv ? 'tv' : undefined}>
       <div className="topbar">
         {branding.logoUrl && <img className="logo" src={branding.logoUrl} alt="" />}
-        <h1>{branding.name} <span className="muted">· {branding.shortName}</span></h1>
-        <span className={`pill ${connected ? 'ok' : 'error'}`}>{connected ? 'live' : 'reconnecting'}</span>
-        {state.mock && <span className="pill warn">mock data</span>}
+        <h1>{branding.name} <span className="sub">{branding.shortName}</span></h1>
+        <span className={`status ${connected ? 'ok' : 'error'}`}>{connected ? 'Live' : 'Reconnecting…'}</span>
+        {state.mock && <span className="pill warn">Sample data</span>}
         {appInfo.info?.available && (
           <button className="pill update-pill" onClick={() => setShowSettings(true)} title="Open Settings to install">
             Update {appInfo.info.available.version} available
@@ -171,7 +171,7 @@ export function App() {
         {!forced && (
           <button className="tv-toggle" onClick={toggleTv} aria-pressed={tv}
             title={tv ? 'Leave the TV layout' : 'TV layout: fit everything on one screen, no scrolling'}>
-            {tv ? 'Exit TV layout' : 'TV layout'}
+            <TvIcon />{tv ? 'Exit TV layout' : 'TV layout'}
           </button>
         )}
         {gear}

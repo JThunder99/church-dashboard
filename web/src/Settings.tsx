@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, token, type ChurchConfig, type ConfigView } from './api';
 import type { AppInfo } from '../../server/src/types';
 import { sanitizeConfig } from '../../server/src/configSchema';
+import { CloseIcon } from './Icons';
 
 type AppInfoHook = { info: AppInfo | null; reload: () => void };
 
@@ -10,6 +11,16 @@ type Gate = 'loading' | 'setup' | 'login' | 'ready';
 export function Settings({ onClose, onSaved, appInfo }: { onClose: () => void; onSaved: () => void; appInfo: AppInfoHook }) {
   const [gate, setGate] = useState<Gate>('loading');
   const [error, setError] = useState('');
+  // Slides in from the right, and back out the same way before it's removed.
+  const [open, setOpen] = useState(false);
+  const closing = useRef(false);
+  useEffect(() => { const f = requestAnimationFrame(() => setOpen(true)); return () => cancelAnimationFrame(f); }, []);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    setOpen(false);
+    setTimeout(onClose, 220);
+  }, [onClose]);
 
   useEffect(() => {
     api<{ passwordSet: boolean; authenticated: boolean }>('GET', '/api/admin/status')
@@ -18,17 +29,17 @@ export function Settings({ onClose, onSaved, appInfo }: { onClose: () => void; o
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [close]);
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`overlay${open ? ' open' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="panel" role="dialog" aria-label="Settings">
         <header className="panel-head">
           <h2>Settings</h2>
-          <button className="icon" onClick={onClose} aria-label="Close">✕</button>
+          <button className="icon close" onClick={close} aria-label="Close"><CloseIcon /></button>
         </header>
         {error && <p className="error">{error}</p>}
         {gate === 'setup' && <PasswordForm mode="setup" onDone={() => setGate('ready')} />}
@@ -76,11 +87,11 @@ function PasswordForm({ mode, onDone }: { mode: 'setup' | 'login'; onDone: () =>
 }
 
 const Section = ({ title, children, hint }: { title: string; hint?: string; children: ReactNode }) => (
-  <fieldset className="section">
-    <legend>{title}</legend>
+  <section className="section" aria-label={title}>
+    <h3>{title}</h3>
     {hint && <p className="hint">{hint}</p>}
-    {children}
-  </fieldset>
+    <div className="group">{children}</div>
+  </section>
 );
 
 function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSignedOut: () => void; appInfo: AppInfoHook }) {
@@ -212,14 +223,14 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
           <p className="hint">{cfg.mixer.type === 'sq'
             ? 'SQ consoles don’t share channel names over the network, so name each channel you want to see.'
             : 'Leave a name blank to use the name from the console.'}</p>
-          <table className="edit-table">
+          <table className="edit-table numbered" hidden={!channels.length}>
             <thead><tr><th>Input</th><th>Name</th><th /></tr></thead>
             <tbody>
               {channels.map((ch, i) => (
                 <tr key={i}>
                   <td><input type="number" min={1} value={ch.channel} onChange={(e) => set('mixer', { channels: channels.map((c, j) => (j === i ? { ...c, channel: Number(e.target.value) } : c)) })} /></td>
                   <td><input value={ch.name} onChange={(e) => set('mixer', { channels: channels.map((c, j) => (j === i ? { ...c, name: e.target.value } : c)) })} /></td>
-                  <td><button type="button" className="icon" aria-label="Remove" onClick={() => set('mixer', { channels: channels.filter((_, j) => j !== i) })}>✕</button></td>
+                  <td><button type="button" className="icon" aria-label="Remove" onClick={() => set('mixer', { channels: channels.filter((_, j) => j !== i) })}><CloseIcon /></button></td>
                 </tr>
               ))}
             </tbody>
@@ -243,7 +254,7 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
       </Section>
 
       <Section title="Wireless mics" hint="Add every mic. Fill in the receiver IP for networked Shure receivers (ULX-D, QLX-D, Axient); leave it blank for mics that aren't on the network.">
-        <table className="edit-table">
+        <table className="edit-table" hidden={!mics.length}>
           <thead><tr><th>Name</th><th>Receiver IP</th><th>Ch</th><th /></tr></thead>
           <tbody>
             {mics.map((m, i) => {
@@ -253,7 +264,7 @@ function Editor({ onSaved, onSignedOut, appInfo }: { onSaved: () => void; onSign
                   <td><input value={m.name} onChange={(e) => upd({ name: e.target.value })} /></td>
                   <td><input value={m.receiver} placeholder="not networked" onChange={(e) => upd({ receiver: e.target.value })} /></td>
                   <td><input type="number" min={1} max={8} value={m.channel ?? ''} disabled={!m.receiver} onChange={(e) => upd({ channel: e.target.value ? Number(e.target.value) : null })} /></td>
-                  <td><button type="button" className="icon" aria-label="Remove" onClick={() => setCfg({ ...cfg, mics: mics.filter((_, j) => j !== i) })}>✕</button></td>
+                  <td><button type="button" className="icon" aria-label="Remove" onClick={() => setCfg({ ...cfg, mics: mics.filter((_, j) => j !== i) })}><CloseIcon /></button></td>
                 </tr>
               );
             })}
@@ -356,7 +367,7 @@ function NumberedNames({ title, unit, max, items, onChange, hint }: {
       <h4>{title}</h4>
       <p className="hint">{hint}</p>
       {items.length > 0 && (
-        <table className="edit-table">
+        <table className="edit-table numbered">
           <thead><tr><th>{unit}</th><th>Name</th><th /></tr></thead>
           <tbody>
             {items.map((it, i) => (
@@ -364,7 +375,7 @@ function NumberedNames({ title, unit, max, items, onChange, hint }: {
                 <td><input type="number" min={1} max={max} value={it.number}
                   onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, number: Number(e.target.value) } : x)))} /></td>
                 <td><input value={it.name} onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></td>
-                <td><button type="button" className="icon" aria-label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))}>✕</button></td>
+                <td><button type="button" className="icon" aria-label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))}><CloseIcon /></button></td>
               </tr>
             ))}
           </tbody>
